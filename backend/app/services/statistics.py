@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Iterable, Iterator, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TypeVar
 
 from sqlalchemy import String, all_, bindparam, delete, update
@@ -16,6 +16,9 @@ from app.services.players import lock_player, upsert_player
 
 # psycopg allows 65535 bind parameters per statement; stay well below.
 INSERT_CHUNK = 2_000
+# Deduplication records of placement batches are only needed while a client may still resend a batch.
+# Older records are pruned, and batches captured before this window are ignored so they cannot be counted twice.
+PLACEMENT_BATCH_RETENTION = timedelta(days=30)
 
 T = TypeVar("T")
 
@@ -80,7 +83,15 @@ def sync_statistics(db: Session, request: StatisticsSyncRequest, now: datetime) 
             | (BlockStatistic.placed_count != stmt.excluded.placed_count),
         )
         db.execute(stmt)
-    # Native counters missing from the complete snapshot are zero (e.g. after a statistics reset).
+    # Native counters missing from the complete snapshot are zero (e.g. after a statistics reset). Rows that
+    # would be all zero are deleted instead of kept; rows with confirmed placements keep those.
+    db.execute(
+        delete(BlockStatistic).where(
+            BlockStatistic.player_uuid == request.player_uuid,
+            _not_in(BlockStatistic.block_id, block_ids),
+            BlockStatistic.placed_confirmed_count == 0,
+        )
+    )
     db.execute(
         update(BlockStatistic)
         .where(
@@ -126,10 +137,17 @@ def apply_placement_batch(
     placements: dict[str, int],
     now: datetime,
 ) -> bool:
-    """Add confirmed placements exactly once per batch. Returns False for a duplicate batch."""
+    """Add confirmed placements exactly once per batch. Returns False for a duplicate or too old batch."""
     captured_at = _clamp_future(captured_at, now)
+    cutoff = now - PLACEMENT_BATCH_RETENTION
+    if captured_at < cutoff:
+        # Its deduplication record may already be pruned: applying it could count it twice.
+        return False
     upsert_player(db, player_uuid, player_name, now)
     lock_player(db, player_uuid)
+    db.execute(
+        delete(PlacementBatch).where(PlacementBatch.player_uuid == player_uuid, PlacementBatch.captured_at < cutoff)
+    )
     inserted = db.scalar(
         insert(PlacementBatch)
         .values(batch_id=batch_id, player_uuid=player_uuid, session_id=session_id, captured_at=captured_at)

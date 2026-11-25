@@ -200,6 +200,8 @@ estimated native values.
 ```
 
 The counts are **increments**, applied exactly once per `batch_id`. A repeated `batch_id` is ignored.
+Deduplication records are kept for 30 days (by `captured_at`) and pruned afterwards; batches captured
+more than 30 days ago are therefore ignored as well (`applied: false, duplicate: true`).
 
 Response `200`: `{ "applied": true, "duplicate": false }`
 

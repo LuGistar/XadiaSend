@@ -1,7 +1,10 @@
 import uuid
 
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
+from app.database import get_session_factory
+from app.models import BlockStatistic, PlacementBatch
 from tests.conftest import Clock, TestPlayer
 
 
@@ -217,3 +220,36 @@ def test_multiple_players_are_isolated(client: TestClient, alice: TestPlayer, bo
         "blocks_placed",
         "mob_kills",
     }
+
+
+def _placements(client: TestClient, player: TestPlayer, captured_at: str, **placements: int):
+    body = player.body(batch_id=str(uuid.uuid4()), captured_at=captured_at, placements=placements)
+    return client.post("/api/v1/events/placements", json=body, headers=player.headers)
+
+
+def _batch_count() -> int:
+    with get_session_factory()() as db:
+        return db.scalar(select(func.count()).select_from(PlacementBatch))
+
+
+def test_old_placement_batches_are_pruned_and_ignored(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
+    assert _placements(client, alice, clock.iso(), **{"minecraft:torch": 3}).json()["applied"] is True
+    assert _batch_count() == 1
+    clock.advance(31 * 24 * 3600)
+    # A batch captured before the retention window is ignored (its dedup record may be gone).
+    assert _placements(client, alice, clock.iso(-31 * 24 * 3600), **{"minecraft:torch": 3}).json() == {
+        "applied": False,
+        "duplicate": True,
+    }
+    assert _placements(client, alice, clock.iso(), **{"minecraft:torch": 2}).json()["applied"] is True
+    assert _batch_count() == 1, "the expired dedup record was pruned"
+    assert _stats(client, alice)["blocks"][0]["placed_confirmed"] == 5
+
+
+def test_snapshot_deletes_rows_that_drop_to_zero(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
+    _sync(client, alice, clock.iso(), blocks_mined={"minecraft:stone": 5, "minecraft:dirt": 2})
+    clock.advance(60)
+    _sync(client, alice, clock.iso(), blocks_mined={"minecraft:dirt": 3})
+    with get_session_factory()() as db:
+        ids = db.scalars(select(BlockStatistic.block_id).where(BlockStatistic.player_uuid == alice.uuid)).all()
+    assert ids == ["minecraft:dirt"]

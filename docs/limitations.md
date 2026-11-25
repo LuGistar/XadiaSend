@@ -73,6 +73,8 @@ Grenzen:
   nicht gezählt.
 * Bestätigte Platzierungen werden als Inkremente in Batches mit eindeutiger `batch_id` übertragen. Sie werden
   **nie** zu den geschätzten Werten addiert – die nativen Werte enthalten neue Platzierungen bereits.
+* Die `batch_id`s merkt sich das Backend nur 30 Tage (damit die Tabelle nicht endlos wächst). Ein Batch, der
+  länger als 30 Tage in der Warteschlange eines Clients lag, wird deshalb verworfen statt doppelt gezählt.
 
 ## Namen getöteter Spieler (PvP)
 

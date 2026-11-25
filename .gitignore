@@ -36,3 +36,9 @@ replay_*.log
 # OS
 .DS_Store
 Thumbs.db
+
+# Locally built release files
+dist/
+
+# Local API test page (stays local)
+xadiasend-tester.html
