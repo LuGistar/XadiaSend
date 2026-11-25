@@ -1,7 +1,9 @@
 package de.luluksa.xadiasend.client;
 
 import de.luluksa.xadiasend.config.ConfigLoader;
+import de.luluksa.xadiasend.config.ServerAddress;
 import de.luluksa.xadiasend.config.ValidatedConfig;
+import de.luluksa.xadiasend.net.ClientConfigFetcher;
 import de.luluksa.xadiasend.net.HttpBackendTransport;
 import de.luluksa.xadiasend.net.OutboundQueue;
 import de.luluksa.xadiasend.net.QueueItem;
@@ -68,7 +70,9 @@ public final class XadiaSendClient implements ClientModInitializer {
 		String version = loader.getModContainer(MOD_ID)
 				.map(c -> c.getMetadata().getVersion().getFriendlyString())
 				.orElse("unknown");
-		Path queueFile = loader.getGameDir().resolve(MOD_ID).resolve("pending-queue.json");
+		Path dataDir = loader.getGameDir().resolve(MOD_ID);
+		Path queueFile = dataDir.resolve("pending-queue.json");
+		Path serverCacheFile = dataDir.resolve("server-address.txt");
 		OutboundQueue queue = new OutboundQueue(queueFile, OutboundQueue.DEFAULT_CAPACITY);
 		int restored = queue.load();
 		if (restored > 0) {
@@ -97,9 +101,25 @@ public final class XadiaSendClient implements ClientModInitializer {
 			}
 		};
 		SessionManager sessions = new SessionManager(outbox, config.heartbeatInterval(), config.syncInterval());
-		ClientTracker created = new ClientTracker(config, sessions, Clock.systemUTC());
+		Optional<ServerAddress> cachedServer = config.serverAddress().isPresent()
+				? Optional.empty()
+				: ClientConfigFetcher.readCache(serverCacheFile);
+		cachedServer.ifPresent(a -> LOG.info("[XadiaSend] Using cached server address {} until the backend answers", a));
+		ClientTracker created = new ClientTracker(config, sessions, Clock.systemUTC(),
+				config.serverAddress().or(() -> cachedServer).orElse(null));
 		tracker = created;
 		worker.start();
+		if (config.serverAddress().isEmpty()) {
+			ClientConfigFetcher.start(transport, serverCacheFile, address -> {
+				// Hand the immutable value over to the client thread (the instance exists once the game runs).
+				Minecraft mc = Minecraft.getInstance();
+				if (mc != null) {
+					mc.execute(() -> created.announceServerAddress(address));
+				} else {
+					created.announceServerAddress(address);
+				}
+			});
+		}
 
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> onClientThread(mc, () -> created.onJoin(mc)));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> onClientThread(mc, created::onDisconnect));

@@ -16,12 +16,28 @@ class Settings(BaseSettings):
     # Seconds without heartbeat after which a player counts as offline.
     offline_after_seconds: int = Field(45, alias="OFFLINE_AFTER_SECONDS", ge=5, le=3600)
     log_level: str = Field("INFO", alias="LOG_LEVEL")
+    # Optional token accepted for every player (closed groups, token built into the mod). Empty = disabled.
+    shared_api_token: str = Field("", alias="SHARED_API_TOKEN")
+    # Minecraft server the mod tracks (host[:port]); handed to the mod via GET /api/v1/client/config.
+    minecraft_server_address: str = Field("", alias="MINECRAFT_SERVER_ADDRESS")
 
     @field_validator("database_url")
     @classmethod
     def _require_postgres(cls, value: str) -> str:
         if not value.startswith("postgresql"):
             raise ValueError("DATABASE_URL must be a PostgreSQL URL (postgresql+psycopg://...)")
+        return value
+
+    @field_validator("shared_api_token", "minecraft_server_address")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("shared_api_token")
+    @classmethod
+    def _require_long_shared_token(cls, value: str) -> str:
+        if value and (len(value) < 24 or any(c < "!" or c > "~" for c in value)):
+            raise ValueError("SHARED_API_TOKEN must be at least 24 printable ASCII characters without spaces")
         return value
 
     @property

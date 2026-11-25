@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.luluksa.xadiasend.config.BuildDefaults;
 import de.luluksa.xadiasend.config.ConfigLoader;
 import de.luluksa.xadiasend.config.ServerAddress;
 import de.luluksa.xadiasend.config.TokenMask;
@@ -30,7 +31,7 @@ class ConfigTest {
 
 	@Test
 	void createsDefaultConfigOnFirstStartAndDisablesTracking(@TempDir Path dir) throws IOException {
-		ConfigLoader.Result result = ConfigLoader.load(dir);
+		ConfigLoader.Result result = ConfigLoader.load(dir, BuildDefaults.NONE);
 		assertTrue(result.created());
 		assertFalse(result.enabled());
 		Path file = dir.resolve("xadiasend.json");
@@ -40,7 +41,10 @@ class ConfigTest {
 				"heartbeatIntervalSeconds", "requestTimeoutSeconds", "trackPlayerKills", "debugLogging"}) {
 			assertTrue(json.contains("\"" + key + "\""), key);
 		}
-		assertTrue(result.problems().stream().anyMatch(p -> p.contains("backendUrl")));
+		assertTrue(json.contains("\"" + XadiaSendConfig.DEFAULT_BACKEND_URL + "\""), json);
+		assertFalse(result.problems().stream().anyMatch(p -> p.contains("backendUrl")), result.problems().toString());
+		assertEquals(1, result.problems().size(), result.problems().toString());
+		assertTrue(result.problems().getFirst().contains("apiToken"));
 		// Second start: file exists and is not overwritten.
 		assertFalse(ConfigLoader.load(dir).created());
 	}
@@ -65,7 +69,7 @@ class ConfigTest {
 		ValidatedConfig config = result.config().orElseThrow();
 		assertEquals(Duration.ofSeconds(120), config.syncInterval());
 		assertEquals(Duration.ofSeconds(15), config.heartbeatInterval(), "default for missing key");
-		assertEquals(new ServerAddress("mc.example.org", 25570), config.serverAddress());
+		assertEquals(Optional.of(new ServerAddress("mc.example.org", 25570)), config.serverAddress());
 		assertEquals("https://stats.example.org/api/v1/session/start", config.endpoint("/api/v1/session/start").toString());
 	}
 
@@ -79,6 +83,35 @@ class ConfigTest {
 		ConfigLoader.Result result = ConfigLoader.validate(config);
 		assertFalse(result.enabled());
 		assertEquals(4, result.problems().size(), result.problems().toString());
+	}
+
+	@Test
+	void emptyValuesFallBackToDefaults() {
+		XadiaSendConfig config = new XadiaSendConfig();
+		config.backendUrl = " ";
+		ConfigLoader.Result result = ConfigLoader.validate(config, new BuildDefaults("xs_built_in_shared_token_value"));
+		assertTrue(result.enabled(), result.problems().toString());
+		assertTrue(result.problems().isEmpty(), result.problems().toString());
+		ValidatedConfig validated = result.config().orElseThrow();
+		assertEquals(XadiaSendConfig.DEFAULT_BACKEND_URL, validated.backendUrl().toString());
+		assertEquals("xs_built_in_shared_token_value", validated.apiToken());
+		assertTrue(validated.serverAddress().isEmpty(), "server address comes from the backend");
+	}
+
+	@Test
+	void localTokenOverridesBuiltInToken() {
+		XadiaSendConfig config = valid();
+		ValidatedConfig validated = ConfigLoader.validate(config, new BuildDefaults("xs_built_in")).config().orElseThrow();
+		assertEquals(config.apiToken, validated.apiToken());
+	}
+
+	@Test
+	void emptyTokenWithoutBuiltInTokenDisablesTracking() {
+		XadiaSendConfig config = valid();
+		config.apiToken = "";
+		ConfigLoader.Result result = ConfigLoader.validate(config, BuildDefaults.NONE);
+		assertFalse(result.enabled());
+		assertTrue(result.problems().getFirst().contains("apiToken"));
 	}
 
 	@Test

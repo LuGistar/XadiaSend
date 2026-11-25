@@ -1,8 +1,13 @@
 import uuid
+from collections.abc import Iterator
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
+from app.config import Settings, get_settings
 from app.database import get_session_factory
+from app.main import app
 from scripts.tokens import set_enabled
 from tests.conftest import Clock, TestPlayer
 
@@ -74,3 +79,79 @@ def test_token_is_stored_hashed(alice: TestPlayer) -> None:
     assert alice.token not in stored.token_hash
     assert len(stored.token_hash) == 64
     assert alice.token.startswith(stored.token_prefix)
+
+
+SHARED = "shared-friends-token-0123456789abcdef"
+
+
+@pytest.fixture
+def shared_settings() -> Iterator[Settings]:
+    settings = get_settings().model_copy(
+        update={"shared_api_token": SHARED, "minecraft_server_address": "play.example.com:25566"}
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    yield settings
+    app.dependency_overrides.pop(get_settings, None)
+
+
+@pytest.fixture
+def plain_settings() -> Iterator[Settings]:
+    """Settings without shared token and server address, independent of the developer's environment."""
+    settings = get_settings().model_copy(update={"shared_api_token": "", "minecraft_server_address": ""})
+    app.dependency_overrides[get_settings] = lambda: settings
+    yield settings
+    app.dependency_overrides.pop(get_settings, None)
+
+
+def _anonymous(name: str) -> TestPlayer:
+    """A player without a database row or own token."""
+    return TestPlayer(uuid.uuid4(), name, SHARED, -1)
+
+
+def test_shared_token_writes_for_any_player(client: TestClient, clock: Clock, shared_settings: Settings) -> None:
+    carol, dave = _anonymous("Carol"), _anonymous("Dave")
+    for player in (carol, dave):
+        assert _start(client, player, clock).status_code == 200
+        response = client.post(
+            "/api/v1/statistics/sync",
+            json=player.body(captured_at=clock.iso(), playtime_ticks=20, deaths=0, player_kills=0),
+            headers=player.headers,
+        )
+        assert response.status_code == 200, response.text
+    names = {item["name"] for item in client.get("/api/v1/players").json()["items"]}
+    assert names == {"Carol", "Dave"}
+
+
+def test_per_player_token_still_bound_with_shared_token_enabled(
+    client: TestClient, alice: TestPlayer, bob: TestPlayer, clock: Clock, shared_settings: Settings
+) -> None:
+    assert _start(client, alice, clock).status_code == 200
+    response = _start(client, bob, clock, headers=alice.headers)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "player_mismatch"
+
+
+def test_shared_token_disabled_when_unset(client: TestClient, clock: Clock, plain_settings: Settings) -> None:
+    response = _start(client, _anonymous("Carol"), clock)
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "invalid_token"
+
+
+def test_client_config_returns_server_address(client: TestClient, shared_settings: Settings) -> None:
+    response = client.get("/api/v1/client/config", headers={"Authorization": f"Bearer {SHARED}"})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"server_address": "play.example.com:25566"}
+
+
+def test_client_config_without_address_and_auth(
+    client: TestClient, alice: TestPlayer, plain_settings: Settings
+) -> None:
+    response = client.get("/api/v1/client/config", headers=alice.headers)
+    assert response.status_code == 200
+    assert response.json() == {"server_address": None}
+    assert client.get("/api/v1/client/config").status_code == 401
+
+
+def test_short_shared_token_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        Settings(DATABASE_URL="postgresql+psycopg://x@y/z", SHARED_API_TOKEN="short")

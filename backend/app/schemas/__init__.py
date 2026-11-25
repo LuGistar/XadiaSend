@@ -251,6 +251,10 @@ class StatusResponse(BaseModel):
     online_players: list[OnlinePlayer]
 
 
+class ClientConfigResponse(BaseModel):
+    server_address: str | None = Field(description="Minecraft server the mod tracks (host[:port]), or null")
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "error"]
     database: Literal["ok", "unavailable"]

@@ -47,6 +47,22 @@ UUID (the UUID the Minecraft client reports for the local player). Every write b
 `player_uuid`; it must equal the token's UUID, otherwise `403 player_mismatch`.
 Read endpoints are public.
 
+Optionally the backend accepts one **shared token** (`SHARED_API_TOKEN`, disabled when empty). It is
+sent the same way but may write for any `player_uuid`; players are created on first write. It is meant
+for a closed group where the mod (with the token built in) is only handed out to trusted people.
+Per-player tokens keep working alongside it.
+
+### GET /api/v1/client/config
+
+Requires a bearer token (per-player or shared). Lets the mod pick up server-side settings at startup.
+
+```json
+{ "server_address": "play.example.com" }
+```
+
+`server_address` is the Minecraft server the mod should track (`host[:port]`, as entered in the server
+list), or `null` if the backend has none configured (`MINECRAFT_SERVER_ADDRESS`).
+
 ---
 
 ## Write endpoints

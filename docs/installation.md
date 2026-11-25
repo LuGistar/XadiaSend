@@ -46,14 +46,36 @@ docker compose exec backend python -m scripts.tokens enable --id <ID>
 
 `create` zeigt den Token genau einmal an; gespeichert wird nur der SHA-256-Hash.
 
+### Gemeinsamer Token (Freundeskreis)
+
+Statt persönlicher Tokens kann das Backend einen gemeinsamen Token für **alle** Spieler akzeptieren. Er wird
+beim Bauen in die Mod-JAR eingebaut, die Spieler müssen nichts konfigurieren. Jeder, der die JAR hat, kann
+damit Daten für beliebige Spieler-UUIDs schreiben – die JAR also nur bewusst weitergeben. Persönliche Tokens
+funktionieren weiterhin parallel.
+
+In `.env`:
+
+```env
+SHARED_API_TOKEN=<openssl rand -hex 32>          # mindestens 24 Zeichen
+MINECRAFT_SERVER_ADDRESS=play.example.com        # wird der Mod beim Start mitgeteilt
+```
+
+Danach `docker compose up -d`. Token wechseln: neuen Wert setzen, Backend neu starten, Mod neu bauen und
+verteilen.
+
 ## 3. Mod bauen und installieren
 
 Voraussetzungen: JDK 25.
 
 ```bash
 cd mod
-./gradlew build          # Windows: gradlew.bat build
+XADIASEND_DEFAULT_TOKEN=<SHARED_API_TOKEN> ./gradlew build
+# Windows PowerShell: $env:XADIASEND_DEFAULT_TOKEN="<SHARED_API_TOKEN>"; .\gradlew.bat build
 ```
+
+Ohne `XADIASEND_DEFAULT_TOKEN` enthält die JAR keinen Token (Gradle warnt), dann muss jeder Spieler
+`apiToken` selbst eintragen. Der Token landet nur in der Mod-JAR, nicht im Repository und nicht in der
+`-sources.jar`.
 
 Ergebnis: `mod/build/libs/xadiasend-1.0.0.jar` (die `-sources.jar` wird nicht benötigt).
 
@@ -61,8 +83,10 @@ Installation beim Spieler:
 
 1. Fabric Loader ≥ 0.20.1 für Minecraft 26.3 installieren.
 2. Fabric API `0.167.0+26.3` (oder neuer für 26.3) und `xadiasend-1.0.0.jar` nach `.minecraft/mods/` kopieren.
-3. Minecraft einmal starten → `config/xadiasend.json` wird erzeugt (Tracking ist mangels Werten deaktiviert).
-4. Datei ausfüllen und Minecraft neu starten:
+3. Mit eingebautem Token ist nichts weiter zu tun: Backend-URL (`https://backend.xadia.luluksa.de`) und Token
+   sind Standardwerte, die Serveradresse kommt vom Backend.
+4. Optional (oder ohne eingebauten Token): `config/xadiasend.json` (beim ersten Start erzeugt) anpassen und
+   Minecraft neu starten. Leere Werte bedeuten „Standard“:
 
 ```json
 {
@@ -79,7 +103,8 @@ Installation beim Spieler:
 ```
 
 Gültige Bereiche: `syncIntervalSeconds` 10–3600, `heartbeatIntervalSeconds` 5–30, `requestTimeoutSeconds` 1–30.
-`serverAddress` muss der Adresse entsprechen, die in der Serverliste eingetragen ist (Port optional, Standard 25565).
+`serverAddress` muss der Adresse entsprechen, die in der Serverliste eingetragen ist (Port optional, Standard 25565);
+leer lassen, um die Adresse aus `MINECRAFT_SERVER_ADDRESS` des Backends zu verwenden.
 Bei ungültiger Konfiguration startet Minecraft normal, das Log enthält `[XadiaSend] Tracking is DISABLED` und die Gründe.
 
 ## 4. Lokale Entwicklung

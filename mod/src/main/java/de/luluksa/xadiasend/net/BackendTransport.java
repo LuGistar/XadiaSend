@@ -13,4 +13,13 @@ public interface BackendTransport {
 	 * @throws IOException on network errors and timeouts
 	 */
 	Response post(String path, String jsonBody) throws IOException, InterruptedException;
+
+	/**
+	 * Sends one authenticated GET request.
+	 *
+	 * @throws IOException on network errors and timeouts
+	 */
+	default Response get(String path) throws IOException, InterruptedException {
+		throw new UnsupportedOperationException("GET not supported by this transport");
+	}
 }

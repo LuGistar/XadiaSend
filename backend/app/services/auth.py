@@ -3,6 +3,7 @@
 import hashlib
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import select, update
@@ -28,16 +29,26 @@ def token_display_prefix(token: str) -> str:
     return token[:10]
 
 
-def authenticate(db: Session, token: str | None, now: datetime) -> ApiToken:
+@dataclass(frozen=True)
+class Principal:
+    """Authenticated caller. ``player_uuid`` is None for the shared token, which may write for any player."""
+
+    player_uuid: uuid.UUID | None
+    token_id: int | None
+
+
+def authenticate(db: Session, token: str | None, now: datetime, shared_token: str = "") -> Principal:
     if not token:
         raise ApiError(401, "missing_token", "Authorization header with a bearer token is required")
+    if shared_token and secrets.compare_digest(token.encode("utf-8"), shared_token.encode("utf-8")):
+        return Principal(player_uuid=None, token_id=None)
     api_token = db.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(token)))
     if api_token is None or not api_token.enabled:
         raise ApiError(401, "invalid_token", "Token is unknown or disabled")
     db.execute(update(ApiToken).where(ApiToken.id == api_token.id).values(last_used_at=now))
-    return api_token
+    return Principal(player_uuid=api_token.player_uuid, token_id=api_token.id)
 
 
-def ensure_same_player(api_token: ApiToken, player_uuid: uuid.UUID) -> None:
-    if api_token.player_uuid != player_uuid:
+def ensure_same_player(principal: Principal, player_uuid: uuid.UUID) -> None:
+    if principal.player_uuid is not None and principal.player_uuid != player_uuid:
         raise ApiError(403, "player_mismatch", "The token does not belong to this player UUID")

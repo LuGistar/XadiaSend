@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.deps import AppSettings, CurrentToken, DbSession, Now
 from app.schemas import (
+    ClientConfigResponse,
     ErrorResponse,
     KillEventsRequest,
     KillEventsResponse,
@@ -26,6 +27,13 @@ _AUTH_ERRORS: dict[int | str, dict[str, object]] = {
 }
 
 router = APIRouter(prefix="/api/v1", tags=["write (mod)"], responses=_AUTH_ERRORS)
+
+
+@router.get("/client/config", response_model=ClientConfigResponse, summary="Server-side settings for the mod")
+def client_config(token: CurrentToken, db: DbSession, settings: AppSettings):
+    # Authentication may have bumped last_used_at; persist it like the write endpoints do.
+    db.commit()
+    return ClientConfigResponse(server_address=settings.minecraft_server_address or None)
 
 
 @router.post("/session/start", response_model=SessionResponse, summary="Register a game session")

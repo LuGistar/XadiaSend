@@ -59,6 +59,10 @@ Swagger-UI: `http://127.0.0.1:8000/docs`. Für Traefik siehe [Installation](docs
 
 ### Token erzeugen
 
+Entweder ein gemeinsamer Token für den Freundeskreis (`SHARED_API_TOKEN` in `.env`, beim Mod-Build als
+`XADIASEND_DEFAULT_TOKEN` eingebaut, siehe [Installation](docs/installation.md#gemeinsamer-token-freundeskreis))
+oder persönliche Tokens:
+
 ```bash
 docker compose exec backend python -m scripts.tokens create --uuid <Minecraft-UUID> --name <Spielername>
 ```
@@ -67,12 +71,13 @@ docker compose exec backend python -m scripts.tokens create --uuid <Minecraft-UU
 
 ```bash
 cd mod
-./gradlew build                   # → mod/build/libs/xadiasend-1.0.0.jar
+XADIASEND_DEFAULT_TOKEN=<SHARED_API_TOKEN> ./gradlew build   # → mod/build/libs/xadiasend-1.0.0.jar
 ```
 
 ### Mod installieren und konfigurieren
 
-JAR und Fabric API nach `.minecraft/mods/`, Minecraft einmal starten, dann `config/xadiasend.json` ausfüllen:
+JAR und Fabric API nach `.minecraft/mods/` – mit eingebautem Token ist das alles. Optional lassen sich Werte in
+`config/xadiasend.json` überschreiben (leer = Standard; die Serveradresse kommt sonst vom Backend):
 
 ```json
 {

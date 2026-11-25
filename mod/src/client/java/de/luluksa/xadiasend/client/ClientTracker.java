@@ -1,5 +1,6 @@
 package de.luluksa.xadiasend.client;
 
+import de.luluksa.xadiasend.config.ServerAddress;
 import de.luluksa.xadiasend.config.ValidatedConfig;
 import de.luluksa.xadiasend.kill.DeathMessage;
 import de.luluksa.xadiasend.kill.KillAttribution;
@@ -48,15 +49,28 @@ public final class ClientTracker {
 	private final NativeStatsStore stats = new NativeStatsStore();
 	private final PlacementTracker placements = new PlacementTracker();
 	private final KillAttribution kills = new KillAttribution();
+	/**
+	 * Server to track: from the local config, the cache or announced by the backend (handed to the client
+	 * thread as an immutable value; volatile only as a safety net). Only consulted when a connection is
+	 * established, so a late announcement applies from the next connection on - never mid-connection, because
+	 * the first full statistics dump of that connection may already be gone.
+	 */
+	private volatile ServerAddress serverAddress;
 
 	/** True while connected (since the login packet) to the configured server. */
 	private boolean trackedConnection;
 	private boolean startPending;
 
-	ClientTracker(ValidatedConfig config, SessionManager sessions, Clock clock) {
+	ClientTracker(ValidatedConfig config, SessionManager sessions, Clock clock, ServerAddress initialServerAddress) {
 		this.config = config;
 		this.sessions = sessions;
 		this.clock = clock;
+		this.serverAddress = initialServerAddress;
+	}
+
+	/** Server address announced by the backend. May be called from any thread. */
+	public void announceServerAddress(ServerAddress address) {
+		serverAddress = address;
 	}
 
 	private void debug(String message, Object... args) {
@@ -74,7 +88,8 @@ public final class ClientTracker {
 		if (server == null || server.isLan() || server.isRealm()) {
 			return false;
 		}
-		return config.serverAddress().matches(server.ip);
+		ServerAddress tracked = serverAddress;
+		return tracked != null && tracked.matches(server.ip);
 	}
 
 	// ------------------------------------------------------------------ read-only state (diagnostics, game tests)
@@ -108,7 +123,8 @@ public final class ClientTracker {
 		if (!trackedConnection) {
 			ServerData server = mc.getCurrentServer();
 			LOG.info("[XadiaSend] Not tracking this connection ({}); configured server is {}",
-					server == null ? "singleplayer" : "server " + server.ip, config.serverAddress());
+					server == null ? "singleplayer" : "server " + server.ip,
+					serverAddress == null ? "not known yet (backend not reached)" : serverAddress);
 			if (sessions.isActive()) {
 				endSession();
 			}

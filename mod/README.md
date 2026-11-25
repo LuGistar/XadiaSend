@@ -24,8 +24,11 @@ Ergebnis: `build/libs/xadiasend-1.0.0.jar` (die `-sources.jar` wird nicht benöt
 
 1. Fabric Loader für Minecraft 26.3 installieren.
 2. `fabric-api-0.167.0+26.3.jar` und `xadiasend-1.0.0.jar` nach `.minecraft/mods/` kopieren.
-3. Minecraft einmal starten → `config/xadiasend.json` wird angelegt (Tracking bleibt deaktiviert, bis sie ausgefüllt ist).
-4. Konfiguration ausfüllen und Minecraft neu starten:
+3. Fertig, wenn die JAR mit eingebautem Token gebaut wurde (`XADIASEND_DEFAULT_TOKEN`, siehe
+   [Installation](../docs/installation.md#gemeinsamer-token-freundeskreis)): Backend-URL und Token sind
+   eingebaut, die Serveradresse holt sich die Mod beim Start vom Backend.
+4. Optional: in `config/xadiasend.json` (beim ersten Start angelegt) Werte überschreiben. **Leere Werte
+   bedeuten „Standard“.** Beispiel mit allen Schlüsseln:
 
 ```json
 {
@@ -44,9 +47,9 @@ Ergebnis: `build/libs/xadiasend-1.0.0.jar` (die `-sources.jar` wird nicht benöt
 | Schlüssel | Bedeutung | Bereich |
 |---|---|---|
 | `enabled` | Tracking an/aus | – |
-| `backendUrl` | Basis-URL des Backends (HTTPS empfohlen) | http(s)-URL |
-| `apiToken` | persönlicher Token (vom Admin per Token-CLI erzeugt) | – |
-| `serverAddress` | Adresse wie in der Serverliste eingetragen, Port optional (Standard 25565) | – |
+| `backendUrl` | Basis-URL des Backends (HTTPS empfohlen), Standard `https://backend.xadia.luluksa.de` | http(s)-URL |
+| `apiToken` | persönlicher Token (Token-CLI); leer = in die JAR eingebauter gemeinsamer Token | – |
+| `serverAddress` | Adresse wie in der Serverliste eingetragen, Port optional (Standard 25565); leer = vom Backend (`MINECRAFT_SERVER_ADDRESS`) | – |
 | `syncIntervalSeconds` | Abstand der Statistik-Abfragen | 10–3600 |
 | `heartbeatIntervalSeconds` | Abstand der Online-Heartbeats | 5–30 |
 | `requestTimeoutSeconds` | HTTP-Timeout | 1–30 |
@@ -55,7 +58,10 @@ Ergebnis: `build/libs/xadiasend-1.0.0.jar` (die `-sources.jar` wird nicht benöt
 
 Ungültige Werte bringen Minecraft nicht zum Absturz: Die Mod deaktiviert sich und schreibt die Gründe ins Log
 (`[XadiaSend] Tracking is DISABLED`). Nicht gesendete Daten liegen in `.minecraft/xadiasend/pending-queue.json`
-und werden nach dem nächsten Start übertragen.
+und werden nach dem nächsten Start übertragen. Die zuletzt vom Backend gemeldete Serveradresse wird in
+`.minecraft/xadiasend/server-address.txt` gemerkt, damit das Tracking auch startet, wenn das Backend beim
+Spielstart kurz nicht erreichbar ist. Erreicht die Mod das Backend erst während einer laufenden Verbindung,
+gilt die Adresse ab der nächsten Verbindung.
 
 ## Aufbau
 

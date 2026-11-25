@@ -9,8 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.database import get_db
-from app.models import ApiToken
-from app.services.auth import authenticate
+from app.services.auth import Principal, authenticate
 
 
 def get_now() -> datetime:
@@ -18,7 +17,7 @@ def get_now() -> datetime:
     return datetime.now(UTC)
 
 
-_bearer = HTTPBearer(auto_error=False, description="Per-player API token")
+_bearer = HTTPBearer(auto_error=False, description="Per-player API token or the shared token")
 
 DbSession = Annotated[Session, Depends(get_db)]
 Now = Annotated[datetime, Depends(get_now)]
@@ -28,10 +27,11 @@ AppSettings = Annotated[Settings, Depends(get_settings)]
 def get_api_token(
     db: DbSession,
     now: Now,
+    settings: AppSettings,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> ApiToken:
+) -> Principal:
     token = credentials.credentials if credentials and credentials.scheme.lower() == "bearer" else None
-    return authenticate(db, token, now)
+    return authenticate(db, token, now, settings.shared_api_token)
 
 
-CurrentToken = Annotated[ApiToken, Depends(get_api_token)]
+CurrentToken = Annotated[Principal, Depends(get_api_token)]

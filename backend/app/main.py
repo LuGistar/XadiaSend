@@ -22,7 +22,8 @@ def create_app() -> FastAPI:
         version=API_VERSION,
         description=(
             "Collects Minecraft statistics sent by the XadiaSend client mod and serves them to a website. "
-            "Write endpoints require a per-player bearer token; read endpoints are public. "
+            "Write endpoints require a per-player bearer token (or the optional shared token); "
+            "read endpoints are public. "
             "See docs/api.md for semantics (absolute snapshots, stale snapshot rejection, estimates)."
         ),
     )

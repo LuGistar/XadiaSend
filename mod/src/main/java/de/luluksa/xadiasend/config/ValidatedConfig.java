@@ -2,12 +2,17 @@ package de.luluksa.xadiasend.config;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Optional;
 
-/** Configuration that passed validation; tracking may only run with an instance of this type. */
+/**
+ * Configuration that passed validation; tracking may only run with an instance of this type.
+ *
+ * @param serverAddress locally configured server; empty means the backend announces it
+ */
 public record ValidatedConfig(
 		URI backendUrl,
 		String apiToken,
-		ServerAddress serverAddress,
+		Optional<ServerAddress> serverAddress,
 		Duration syncInterval,
 		Duration heartbeatInterval,
 		Duration requestTimeout,
@@ -26,7 +31,7 @@ public record ValidatedConfig(
 	@Override
 	public String toString() {
 		return "ValidatedConfig[backendUrl=" + backendUrl + ", apiToken=" + TokenMask.mask(apiToken)
-				+ ", serverAddress=" + serverAddress + ", syncInterval=" + syncInterval
+				+ ", serverAddress=" + serverAddress.map(ServerAddress::toString).orElse("<from backend>") + ", syncInterval=" + syncInterval
 				+ ", heartbeatInterval=" + heartbeatInterval + ", requestTimeout=" + requestTimeout
 				+ ", trackPlayerKills=" + trackPlayerKills + ", debugLogging=" + debugLogging + "]";
 	}

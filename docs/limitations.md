@@ -116,6 +116,9 @@ ohne Mod erscheinen nie als online. Ein Absturz des Clients beendet die Session 
 ## Sicherheit
 
 * Ein Token pro Spieler, gespeichert als SHA-256-Hash. Wer den Token kennt, kann Daten für diesen Spieler senden.
+* Optionaler gemeinsamer Token (`SHARED_API_TOKEN`, in die Mod-JAR eingebaut): Wer die JAR hat, kann den Token
+  auslesen und Daten für **beliebige** Spieler-UUIDs senden. Nur sinnvoll, wenn die JAR bewusst und nur an
+  Vertraute weitergegeben wird; bei Verdacht Token wechseln und Mod neu bauen.
 * Clientseitige Daten können von einem modifizierten Client beliebig verfälscht werden. Das ist für den
   privaten Einsatz im Freundeskreis akzeptiert.
 * Ist eine Offline-Mode-Welt konfiguriert, ist die UUID die Offline-UUID (`OfflinePlayer:<Name>`), nicht die

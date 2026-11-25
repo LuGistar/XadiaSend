@@ -34,6 +34,10 @@ public final class ConfigLoader {
 	}
 
 	public static Result load(Path configDir) {
+		return load(configDir, BuildDefaults.get());
+	}
+
+	public static Result load(Path configDir, BuildDefaults defaults) {
 		Path file = configDir.resolve(FILE_NAME);
 		boolean created = false;
 		XadiaSendConfig raw;
@@ -54,11 +58,15 @@ public final class ConfigLoader {
 		} catch (JsonParseException e) {
 			return disabled("Configuration file " + file + " is not valid JSON: " + e.getMessage(), created);
 		}
-		Result result = validate(raw);
+		Result result = validate(raw, defaults);
 		return new Result(result.config(), result.problems(), created);
 	}
 
 	public static Result validate(XadiaSendConfig raw) {
+		return validate(raw, BuildDefaults.get());
+	}
+
+	public static Result validate(XadiaSendConfig raw, BuildDefaults defaults) {
 		List<String> problems = new ArrayList<>();
 		if (!raw.enabled) {
 			problems.add("Tracking is disabled in the configuration (\"enabled\": false)");
@@ -66,36 +74,35 @@ public final class ConfigLoader {
 		}
 
 		URI backend = null;
-		String url = raw.backendUrl == null ? "" : raw.backendUrl.trim();
-		if (url.isEmpty()) {
-			problems.add("\"backendUrl\" is empty");
-		} else {
-			try {
-				backend = new URI(url);
-				String scheme = backend.getScheme() == null ? "" : backend.getScheme().toLowerCase(Locale.ROOT);
-				if (!scheme.equals("http") && !scheme.equals("https") || backend.getHost() == null) {
-					problems.add("\"backendUrl\" must be an absolute http(s) URL, e.g. https://stats.example.com");
-					backend = null;
-				} else if (backend.getQuery() != null || backend.getFragment() != null) {
-					problems.add("\"backendUrl\" must not contain a query or fragment");
-					backend = null;
-				}
-			} catch (URISyntaxException e) {
-				problems.add("\"backendUrl\" is not a valid URL: " + e.getMessage());
+		String url = raw.backendUrl == null || raw.backendUrl.isBlank() ? XadiaSendConfig.DEFAULT_BACKEND_URL
+				: raw.backendUrl.trim();
+		try {
+			backend = new URI(url);
+			String scheme = backend.getScheme() == null ? "" : backend.getScheme().toLowerCase(Locale.ROOT);
+			if (!scheme.equals("http") && !scheme.equals("https") || backend.getHost() == null) {
+				problems.add("\"backendUrl\" must be an absolute http(s) URL, e.g. https://stats.example.com");
+				backend = null;
+			} else if (backend.getQuery() != null || backend.getFragment() != null) {
+				problems.add("\"backendUrl\" must not contain a query or fragment");
+				backend = null;
 			}
+		} catch (URISyntaxException e) {
+			problems.add("\"backendUrl\" is not a valid URL: " + e.getMessage());
 		}
 
 		String token = raw.apiToken == null ? "" : raw.apiToken.trim();
 		if (token.isEmpty()) {
-			problems.add("\"apiToken\" is empty - ask the backend administrator for your personal token");
+			token = defaults.apiToken();
+		}
+		if (token.isEmpty()) {
+			problems.add("\"apiToken\" is empty and this build has no built-in token - ask the backend administrator");
 		} else if (token.chars().anyMatch(c -> c < 0x21 || c > 0x7e)) {
 			problems.add("\"apiToken\" contains invalid characters");
 		}
 
+		// Empty: the backend announces the server address at startup (GET /api/v1/client/config).
 		Optional<ServerAddress> server = ServerAddress.parse(raw.serverAddress);
-		if (raw.serverAddress == null || raw.serverAddress.isBlank()) {
-			problems.add("\"serverAddress\" is empty - set it to the address of the tracked Minecraft server");
-		} else if (server.isEmpty()) {
+		if (raw.serverAddress != null && !raw.serverAddress.isBlank() && server.isEmpty()) {
 			problems.add("\"serverAddress\" is not a valid host[:port]: " + raw.serverAddress);
 		}
 
@@ -113,7 +120,7 @@ public final class ConfigLoader {
 		ValidatedConfig config = new ValidatedConfig(
 				backend,
 				token,
-				server.orElseThrow(),
+				server,
 				Duration.ofSeconds(raw.syncIntervalSeconds),
 				Duration.ofSeconds(raw.heartbeatIntervalSeconds),
 				Duration.ofSeconds(raw.requestTimeoutSeconds),
