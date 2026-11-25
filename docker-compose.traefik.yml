@@ -1,0 +1,27 @@
+# Optional override for an existing, external Traefik instance.
+# Enable it by setting in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml      (Linux/macOS)
+#   COMPOSE_FILE=docker-compose.yml;docker-compose.traefik.yml      (Windows)
+# The Docker network TRAEFIK_NETWORK must already exist (it is created by your Traefik setup).
+
+services:
+  backend:
+    # With Traefik no host port is needed.
+    ports: !reset []
+    networks:
+      - internal
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:?Set TRAEFIK_NETWORK in .env}
+      traefik.http.routers.xadiasend.rule: Host(`${TRAEFIK_HOST:?Set TRAEFIK_HOST in .env}`)
+      traefik.http.routers.xadiasend.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.xadiasend.tls: "true"
+      # Add your certificate resolver if it is not configured on the entrypoint, e.g.:
+      # traefik.http.routers.xadiasend.tls.certresolver: letsencrypt
+      traefik.http.services.xadiasend.loadbalancer.server.port: "8000"
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK}
+    external: true

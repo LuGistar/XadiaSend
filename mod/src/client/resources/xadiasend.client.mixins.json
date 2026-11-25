@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "de.luluksa.xadiasend.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"BlockItemMixin",
+		"ClientLevelAccessor",
+		"ClientLevelMixin",
+		"ClientPacketListenerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

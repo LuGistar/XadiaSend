@@ -1,0 +1,16 @@
+{
+	"schemaVersion": 1,
+	"id": "xadiasend-gametest",
+	"version": "1.0.0",
+	"name": "XadiaSend client game test",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"de.luluksa.xadiasend.gametest.XadiaSendClientGameTest"
+		]
+	},
+	"depends": {
+		"xadiasend": "*",
+		"fabric-client-gametest-api-v1": "*"
+	}
+}

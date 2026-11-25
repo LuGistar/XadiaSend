@@ -1,0 +1,62 @@
+# XadiaSend backend stack: PostgreSQL + one-shot migration + FastAPI.
+# Configure via .env (copy .env.example). Start with: docker compose up -d --build
+# Traefik integration: see docker-compose.traefik.yml and docs/installation.md.
+
+name: xadiasend
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-xadiasend}
+      POSTGRES_USER: ${POSTGRES_USER:-xadiasend}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+    # No "ports": the database is only reachable from the internal network.
+
+  migrate:
+    build: ./backend
+    image: xadiasend-backend:latest
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-xadiasend}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-xadiasend}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+
+  backend:
+    build: ./backend
+    image: xadiasend-backend:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-xadiasend}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-xadiasend}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      OFFLINE_AFTER_SECONDS: ${OFFLINE_AFTER_SECONDS:-45}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "${BACKEND_BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
+volumes:
+  postgres-data:
+
+networks:
+  internal:

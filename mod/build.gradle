@@ -1,0 +1,119 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+repositories {
+	mavenCentral()
+}
+
+loom {
+	// "main" holds Minecraft-independent core logic (unit-testable), "client" the Minecraft glue.
+	splitEnvironmentSourceSets()
+
+	mods {
+		"xadiasend" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+// Real Minecraft client integration test (dedicated server + client), run manually with
+// ./gradlew runClientGameTest  - see docs/installation.md ("Client integration test").
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "xadiasend-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+		clearRunDirectory = false
+		username = "XadiaTester"
+	}
+}
+
+dependencies {
+	// Minecraft 26.x is unobfuscated: no mappings dependency is needed.
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = "UTF-8"
+	it.options.compilerArgs += ["-Xlint:all", "-Xlint:-processing", "-Xlint:-serial", "-Xlint:-classfile"]
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+test {
+	useJUnitPlatform()
+	testLogging {
+		events = ["passed", "skipped", "failed"]
+		exceptionFormat = "full"
+	}
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
+}
+
+// Writes the mod configuration for the client game test from environment variables:
+// XADIASEND_GAMETEST_TOKEN (required), XADIASEND_GAMETEST_BACKEND (default http://localhost:18000).
+tasks.register("prepareClientGameTestConfig") {
+	def runDir = layout.buildDirectory.dir("run/clientGameTest/config")
+	def token = providers.environmentVariable("XADIASEND_GAMETEST_TOKEN")
+	def backend = providers.environmentVariable("XADIASEND_GAMETEST_BACKEND").orElse("http://localhost:18000")
+	outputs.upToDateWhen { false }
+	doLast {
+		if (!token.isPresent()) {
+			throw new GradleException("Set XADIASEND_GAMETEST_TOKEN (token of the offline player 'XadiaTester')")
+		}
+		def dir = runDir.get().asFile
+		dir.mkdirs()
+		new File(dir, "xadiasend.json").text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+				enabled                 : true,
+				backendUrl              : backend.get(),
+				apiToken                : token.get(),
+				serverAddress           : "localhost:25599",
+				syncIntervalSeconds     : 10,
+				heartbeatIntervalSeconds: 5,
+				requestTimeoutSeconds   : 5,
+				trackPlayerKills        : true,
+				debugLogging            : true
+		]))
+	}
+}
+tasks.named("runClientGameTest") {
+	dependsOn "prepareClientGameTestConfig"
+}

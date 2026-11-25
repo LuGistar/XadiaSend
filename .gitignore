@@ -1,0 +1,38 @@
+# Secrets / local configuration
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Gradle / Java
+mod/.gradle/
+mod/build/
+mod/out/
+mod/bin/
+mod/run/
+mod/logs/
+mod/classes/
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
