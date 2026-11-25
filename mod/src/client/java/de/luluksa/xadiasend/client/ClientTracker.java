@@ -5,8 +5,6 @@ import de.luluksa.xadiasend.config.ValidatedConfig;
 import de.luluksa.xadiasend.kill.DeathMessage;
 import de.luluksa.xadiasend.kill.KillAttribution;
 import de.luluksa.xadiasend.kill.KillEvent;
-import de.luluksa.xadiasend.placement.PlacementBatch;
-import de.luluksa.xadiasend.placement.PlacementTracker;
 import de.luluksa.xadiasend.session.SessionManager;
 import de.luluksa.xadiasend.stats.NativeStatsStore;
 import de.luluksa.xadiasend.stats.StatsSnapshot;
@@ -16,12 +14,10 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
@@ -47,7 +43,6 @@ public final class ClientTracker {
 	private final SessionManager sessions;
 	private final Clock clock;
 	private final NativeStatsStore stats = new NativeStatsStore();
-	private final PlacementTracker placements = new PlacementTracker();
 	private final KillAttribution kills = new KillAttribution();
 	/**
 	 * Server to track: from the local config, the cache or announced by the backend (handed to the client
@@ -109,7 +104,6 @@ public final class ClientTracker {
 	/** {@code ClientboundLoginPacket} handled: the server is about to send a fresh full statistics dump. */
 	public void onLoginPacket(Minecraft mc) {
 		stats.reset();
-		placements.clearPending();
 		boolean tracked = isTrackedServer(mc);
 		if (tracked != trackedConnection) {
 			debug("Connection is {}the configured server", tracked ? "" : "not ");
@@ -151,7 +145,6 @@ public final class ClientTracker {
 		trackedConnection = false;
 		startPending = false;
 		stats.reset();
-		placements.clearPending();
 	}
 
 	private void endSession() {
@@ -165,8 +158,7 @@ public final class ClientTracker {
 		if (snapshot.isEmpty()) {
 			LOG.info("[XadiaSend] No complete statistics received in this session; nothing to sync on disconnect");
 		}
-		Optional<PlacementBatch> batch = placements.drain(s.playerUuid(), s.playerName(), s.sessionId(), now);
-		sessions.end(now, snapshot, batch);
+		sessions.end(now, snapshot);
 	}
 
 	// ------------------------------------------------------------------ ticking
@@ -187,11 +179,6 @@ public final class ClientTracker {
 				connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
 				debug("Requested statistics from server");
 			}
-		}
-		if (actions.flushPlacements()) {
-			sessions.current().ifPresent(s -> placements
-					.drain(s.playerUuid(), s.playerName(), s.sessionId(), clock.instant())
-					.ifPresent(sessions::submitPlacements));
 		}
 	}
 
@@ -253,30 +240,5 @@ public final class ClientTracker {
 		}
 		PlayerInfo info = connection.getPlayerInfo(uuid);
 		return info == null ? Optional.empty() : Optional.ofNullable(info.getProfile().name());
-	}
-
-	// ------------------------------------------------------------------ block placements
-
-	/** A block item was successfully used on the client (prediction inside {@code startPrediction}). */
-	public void onPlacementPredicted(ClientLevel level, int sequence, BlockPos pos, Block itemBlock) {
-		if (!sessions.isActive()) {
-			return;
-		}
-		String predicted = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
-		String counted = BuiltInRegistries.BLOCK.getKey(itemBlock).toString();
-		placements.predicted(sequence, pos.asLong(), predicted, counted, clock.instant());
-	}
-
-	/** The server acknowledged all predictions up to {@code sequence}; the world now shows the server state. */
-	public void onBlockChangedAck(ClientLevel level, int sequence) {
-		if (!sessions.isActive()) {
-			return;
-		}
-		int confirmed = placements.acknowledged(sequence,
-				packed -> BuiltInRegistries.BLOCK.getKey(level.getBlockState(BlockPos.of(packed)).getBlock()).toString(),
-				clock.instant());
-		if (confirmed > 0) {
-			debug("{} placement(s) confirmed by server (sequence {})", confirmed, sequence);
-		}
 	}
 }

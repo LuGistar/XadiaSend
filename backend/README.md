@@ -49,7 +49,7 @@ gespeichert wird ausschließlich sein SHA-256-Hash.
 ## API
 
 * Schreibend (Token): `POST /api/v1/session/{start,heartbeat,end}`, `/api/v1/statistics/sync`,
-  `/api/v1/events/kills`, `/api/v1/events/placements`
+  `/api/v1/events/kills`
 * Lesend (öffentlich): `GET /api/v1/players`, `/players/{uuid}`, `/players/{uuid}/statistics`,
   `/players/{uuid}/kills`, `/players/{uuid}/sessions`, `/leaderboards`, `/status`, `/health`
 

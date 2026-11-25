@@ -8,7 +8,6 @@
 │   END_CLIENT_TICK ─► Heartbeat, REQUEST_STATS (wie Statistikmenü)          │
 │   handleAwardStats ─► NativeStatsStore ─► unveränderlicher StatsSnapshot   │
 │   Chat (GAME) ─► DeathMessageParser ─► KillAttribution ─► KillEvent        │
-│   BlockItem.place + BlockChangedAck ─► PlacementTracker ─► PlacementBatch  │
 │                         │ (nur unveränderliche Werte / JSON-Text)          │
 │                         ▼                                                  │
 │   OutboundQueue (begrenzt, persistiert)   SyncWorker (1 Hintergrundthread) │
@@ -18,7 +17,7 @@
 ┌──────────── FastAPI (Docker) ────────────┐     ┌──────── PostgreSQL ────────┐
 │ /api/v1 Schreib-Endpunkte (Token)        │ ──► │ players, block_statistics, │
 │ /api/v1 Lese-Endpunkte (öffentlich)      │ ◄── │ mob_statistics, player_*,  │
-│ /health                                  │     │ api_tokens, placement_*    │
+│ /health                                  │     │ api_tokens                 │
 └──────────────────────────────────────────┘     └────────────────────────────┘
                      ▲ Lesend: Website (CORS)
 ```
@@ -82,7 +81,6 @@ Spieler-UUID der Session, in der sie entstanden sind – auch wenn sie erst nach
 | Legitime Resets | Snapshot ersetzt alles; fehlende Schlüssel → 0 |
 | Keine veralteten Überschreibungen | `captured_at < statistics_captured_at` → `409 stale_snapshot` |
 | Doppelte PvP-Events | PK `event_id`, `ON CONFLICT DO NOTHING` |
-| Bestätigte Platzierungen genau einmal | `placement_batches.batch_id` als Deduplizierung, gleiche Transaktion |
 | Alte Session beendet keine neue | Ende/Heartbeat betreffen nur ihre `session_id`; Start schließt nur *ältere* offene Sessions |
 | Online-Status | offene Session mit `last_heartbeat ≥ now − 45 s` (Serverzeit) |
 
@@ -93,10 +91,12 @@ Spieler-UUID der Session, in der sie entstanden sind – auch wenn sie erst nach
 2. **Kern in `src/main`, Glue in `src/client`** (Loom `splitEnvironmentSourceSets`), damit die Logik ohne
    Minecraft testbar ist. Die Mod ist trotzdem `environment: client`.
 3. **Loom 1.19.4 statt `1.19-SNAPSHOT`** für reproduzierbare Builds.
-4. **Zusätzlicher Endpunkt** `POST /api/v1/events/placements` und Spalte `placed_confirmed_count`, damit
-   bestätigte Platzierungen getrennt von geschätzten bleiben.
+4. **Keine eigene Platzierungserkennung mehr**: Die frühere Erkennung serverbestätigter Platzierungen
+   (`placed_confirmed_count`, Tabelle `placement_batches`) wurde entfernt (Migration `0002`); platzierte Blöcke
+   kommen nur aus der nativen Statistik. `POST /api/v1/events/placements` bleibt als verborgener No-op, damit
+   alte Mod-Versionen ihre Warteschlange leeren können.
 5. **Zusätzliche Spalten** `players.statistics_captured_at` (Staleness), `player_kills.session_id`,
-   `player_kills.death_message_key`, `api_tokens.token_prefix/label/last_used_at`, Tabelle `placement_batches`.
+   `player_kills.death_message_key`, `api_tokens.token_prefix/label/last_used_at`.
 6. **Staleness über `captured_at`** statt pauschaler MAX-Logik.
 7. **Heartbeat legt unbekannte Sessions an**, da der Session-Start bei Backend-Ausfall noch in der
    Warteschlange stehen kann, Heartbeats aber nicht persistiert werden.

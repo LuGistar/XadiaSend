@@ -32,7 +32,6 @@ from scripts.tokens import create_token  # noqa: E402
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TABLES = (
     "api_tokens",
-    "placement_batches",
     "player_sessions",
     "player_kills",
     "mob_statistics",

@@ -67,8 +67,6 @@ class BlockStatistic(Base):
     mined_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     # Native minecraft:used statistic of the block item(s) placing this block (estimate).
     placed_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    # Placements observed by the mod and confirmed by the server (exact, only since installation).
-    placed_confirmed_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
@@ -76,7 +74,6 @@ class BlockStatistic(Base):
     __table_args__ = (
         CheckConstraint("mined_count >= 0", name="ck_block_statistics_mined_non_negative"),
         CheckConstraint("placed_count >= 0", name="ck_block_statistics_placed_non_negative"),
-        CheckConstraint("placed_confirmed_count >= 0", name="ck_block_statistics_confirmed_non_negative"),
     )
 
 
@@ -134,20 +131,6 @@ class PlayerSession(Base):
     )
 
 
-class PlacementBatch(Base):
-    """Deduplication record for applied confirmed-placement batches."""
-
-    __tablename__ = "placement_batches"
-
-    batch_id: Mapped[PyUUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
-    player_uuid: Mapped[PyUUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("players.uuid", ondelete="CASCADE"), nullable=False, index=True
-    )
-    session_id: Mapped[PyUUID | None] = mapped_column(PG_UUID(as_uuid=True))
-    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-
-
 class ApiToken(Base):
     __tablename__ = "api_tokens"
 
@@ -170,7 +153,6 @@ __all__ = [
     "Base",
     "BlockStatistic",
     "MobStatistic",
-    "PlacementBatch",
     "Player",
     "PlayerKill",
     "PlayerSession",

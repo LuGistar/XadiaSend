@@ -104,14 +104,9 @@ class KillEventsResponse(BaseModel):
     duplicates: int
 
 
-class PlacementBatchRequest(PlayerWrite):
-    batch_id: UUID
-    session_id: UUID | None = None
-    captured_at: AwareDatetime
-    placements: Annotated[dict[RegistryId, Annotated[int, Field(ge=1, le=1_000_000)]], AfterValidator(_limit_entries)]
-
-
 class PlacementBatchResponse(BaseModel):
+    """Answer of the removed placements endpoint (kept so old mod versions can drain their queues)."""
+
     applied: bool
     duplicate: bool
 
@@ -167,7 +162,6 @@ class PlayerProfile(BaseModel):
     top_blocks_mined: list[BlockCount]
     top_blocks_placed: list[BlockCount]
     top_blocks_placed_is_estimate: bool = True
-    top_blocks_placed_confirmed: list[BlockCount]
     top_mobs_killed: list[MobCount]
     tracked_player_kills: list[VictimCount]
 
@@ -176,7 +170,6 @@ class BlockStatisticOut(BaseModel):
     block: str
     mined: int
     placed_estimated: int
-    placed_confirmed: int
 
 
 class PlayerStatistics(BaseModel):

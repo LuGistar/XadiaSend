@@ -160,7 +160,6 @@ def get_profile(db: Session, player_uuid: uuid.UUID, *, top: int, now: datetime,
         untracked_player_kill_count=max(0, player.player_kill_count - tracked),
         top_blocks_mined=_top_blocks(db, player_uuid, BlockStatistic.mined_count, top),
         top_blocks_placed=_top_blocks(db, player_uuid, BlockStatistic.placed_count, top),
-        top_blocks_placed_confirmed=_top_blocks(db, player_uuid, BlockStatistic.placed_confirmed_count, top),
         top_mobs_killed=[MobCount(mob=entity_id, count=count) for entity_id, count in mobs],
         tracked_player_kills=[VictimCount(uuid=v_uuid, name=name, count=count) for v_uuid, name, count in victims],
     )
@@ -172,9 +171,7 @@ def get_statistics(db: Session, player_uuid: uuid.UUID) -> PlayerStatistics:
         select(BlockStatistic)
         .where(
             BlockStatistic.player_uuid == player_uuid,
-            (BlockStatistic.mined_count > 0)
-            | (BlockStatistic.placed_count > 0)
-            | (BlockStatistic.placed_confirmed_count > 0),
+            (BlockStatistic.mined_count > 0) | (BlockStatistic.placed_count > 0),
         )
         .order_by(BlockStatistic.block_id)
     ).all()
@@ -197,7 +194,6 @@ def get_statistics(db: Session, player_uuid: uuid.UUID) -> PlayerStatistics:
                 block=b.block_id,
                 mined=b.mined_count,
                 placed_estimated=b.placed_count,
-                placed_confirmed=b.placed_confirmed_count,
             )
             for b in blocks
         ],

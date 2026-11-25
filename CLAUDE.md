@@ -46,8 +46,8 @@ docker compose up -d --build              # db + one-shot migrate + backend
 * Services take `db` and an explicit `now` and commit themselves; the request clock is the `get_now` dependency
   (overridden in tests).
 * Write services lock the player row (`lock_player`) to serialise concurrent writes of one player.
-* Statistics snapshots replace stored native values (absolute, missing → 0); stale snapshots → 409.
-  Confirmed placements (`placed_confirmed_count`) are increments per `batch_id` and are never touched by snapshots.
+* Statistics snapshots replace stored native values (absolute, missing → 0/row deleted); stale snapshots → 409.
+  Placed blocks come only from the native statistics; `/events/placements` is a no-op kept for old mod versions.
 * Errors use `ApiError` → `{"error": {"code", "message", "details"}}`.
 * Ruff (line length 120) must pass; tests run against PostgreSQL, never only SQLite.
 

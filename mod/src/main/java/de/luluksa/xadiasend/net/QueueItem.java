@@ -13,8 +13,8 @@ public final class QueueItem {
 		SESSION_START,
 		SESSION_END,
 		STATISTICS,
-		KILL,
-		PLACEMENTS
+		KILL
+		// PLACEMENTS was removed: such items persisted by older versions load with kind == null and are dropped.
 	}
 
 	private String id;

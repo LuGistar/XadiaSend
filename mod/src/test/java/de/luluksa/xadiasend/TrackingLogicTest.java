@@ -10,12 +10,9 @@ import de.luluksa.xadiasend.kill.DeathMessage;
 import de.luluksa.xadiasend.kill.KillAttribution;
 import de.luluksa.xadiasend.kill.KillEvent;
 import de.luluksa.xadiasend.net.ApiPayloads;
-import de.luluksa.xadiasend.placement.PlacementBatch;
-import de.luluksa.xadiasend.placement.PlacementTracker;
 import de.luluksa.xadiasend.stats.NativeStatsStore;
 import de.luluksa.xadiasend.stats.StatsSnapshot;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -179,39 +176,5 @@ class TrackingLogicTest {
 		KillEvent kill = attribution.attribute(message, LOCAL, SESSION, T0, uuid -> Optional.of("Player2Profile"))
 				.orElseThrow();
 		assertEquals("Player2Profile", kill.victimName());
-	}
-
-	// ------------------------------------------------------------------ placements
-
-	@Test
-	void onlyServerConfirmedPlacementsAreCountedOnce() {
-		PlacementTracker tracker = new PlacementTracker();
-		Map<Long, String> world = new HashMap<>();
-		tracker.predicted(1, 100L, "minecraft:stone", "minecraft:stone", T0);
-		tracker.predicted(2, 200L, "minecraft:wall_torch", "minecraft:torch", T0);
-		tracker.predicted(3, 300L, "minecraft:dirt", "minecraft:dirt", T0);
-		world.put(100L, "minecraft:stone");
-		world.put(200L, "minecraft:wall_torch");
-		world.put(300L, "minecraft:air"); // rejected by the server and reverted before the ack
-
-		assertEquals(2, tracker.acknowledged(3, world::get, T0));
-		assertEquals(0, tracker.acknowledged(3, world::get, T0), "an ack is processed only once");
-
-		PlacementBatch batch = tracker.drain(LOCAL, "LuLuksa", SESSION, T0).orElseThrow();
-		assertEquals(Map.of("minecraft:stone", 1L, "minecraft:torch", 1L), batch.placements());
-		assertTrue(tracker.drain(LOCAL, "LuLuksa", SESSION, T0).isEmpty(), "drained counts are not repeated");
-	}
-
-	@Test
-	void unacknowledgedPredictionsWaitAndExpire() {
-		PlacementTracker tracker = new PlacementTracker();
-		tracker.predicted(5, 1L, "minecraft:stone", "minecraft:stone", T0);
-		assertEquals(0, tracker.acknowledged(4, pos -> "minecraft:stone", T0), "ack for older sequence");
-		assertEquals(1, tracker.acknowledged(5, pos -> "minecraft:stone", T0));
-		// A prediction whose ack never arrives is discarded after the timeout and never counted.
-		tracker.predicted(6, 1L, "minecraft:stone", "minecraft:stone", T0);
-		tracker.predicted(7, 2L, "minecraft:dirt", "minecraft:dirt", T0.plusSeconds(120));
-		assertEquals(1, tracker.acknowledged(7, pos -> pos == 1L ? "minecraft:stone" : "minecraft:dirt",
-				T0.plusSeconds(121)), "only the fresh prediction is confirmed");
 	}
 }

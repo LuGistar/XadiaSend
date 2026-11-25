@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import de.luluksa.xadiasend.kill.KillEvent;
 import de.luluksa.xadiasend.net.ApiPayloads;
 import de.luluksa.xadiasend.net.QueueItem;
-import de.luluksa.xadiasend.placement.PlacementBatch;
 import de.luluksa.xadiasend.stats.StatsSnapshot;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * </pre>
  *
  * While ACTIVE: heartbeat every {@code heartbeatInterval}, statistics request every {@code syncInterval}
- * (the first immediately), confirmed placements flushed with every statistics sync. Everything that is
+ * (the first immediately). Everything that is
  * queued carries the session id and player of the session it was recorded in, so data recorded in one
  * session is never attributed to another. Only used on the Minecraft client thread.
  */
@@ -33,8 +32,8 @@ public final class SessionManager {
 	}
 
 	/** Actions the Minecraft glue has to perform after {@link #tick(Instant)}. */
-	public record TickActions(boolean requestStatistics, boolean flushPlacements) {
-		static final TickActions NONE = new TickActions(false, false);
+	public record TickActions(boolean requestStatistics) {
+		static final TickActions NONE = new TickActions(false);
 	}
 
 	private final Outbox outbox;
@@ -62,7 +61,7 @@ public final class SessionManager {
 	/** Starts a session; an already active session is ended first (e.g. missed disconnect). */
 	public ActiveSession start(UUID playerUuid, String playerName, Instant now) {
 		if (session != null) {
-			end(now, Optional.empty(), Optional.empty());
+			end(now, Optional.empty());
 		}
 		session = new ActiveSession(UUID.randomUUID(), playerUuid, playerName, now);
 		nextHeartbeat = now.plus(heartbeatInterval);
@@ -88,7 +87,7 @@ public final class SessionManager {
 			requestStats = true;
 			nextStatsRequest = now.plus(syncInterval);
 		}
-		return new TickActions(requestStats, requestStats);
+		return new TickActions(requestStats);
 	}
 
 	/** Queues a complete snapshot. Snapshots of other sessions or older than the last one are ignored. */
@@ -117,25 +116,14 @@ public final class SessionManager {
 		return true;
 	}
 
-	public boolean submitPlacements(PlacementBatch batch) {
-		if (session == null || !batch.sessionId().equals(session.sessionId())) {
-			return false;
-		}
-		outbox.enqueue(new QueueItem(batch.batchId().toString(), QueueItem.Kind.PLACEMENTS, ApiPayloads.PLACEMENTS,
-				batch.playerUuid().toString(), ApiPayloads.timestamp(batch.capturedAt()),
-				ApiPayloads.placements(batch).toString()));
-		return true;
-	}
-
 	/**
-	 * Ends the session: queues the last complete snapshot and pending placements, then the session end.
+	 * Ends the session: queues the last complete snapshot, then the session end.
 	 */
-	public void end(Instant now, Optional<StatsSnapshot> finalSnapshot, Optional<PlacementBatch> finalPlacements) {
+	public void end(Instant now, Optional<StatsSnapshot> finalSnapshot) {
 		if (session == null) {
 			return;
 		}
 		finalSnapshot.ifPresent(this::submitSnapshot);
-		finalPlacements.ifPresent(this::submitPlacements);
 		outbox.clearHeartbeat();
 		JsonObject body = ApiPayloads.sessionEnd(session.sessionId(), session.playerUuid(), session.playerName(), now);
 		outbox.enqueue(item(QueueItem.Kind.SESSION_END, ApiPayloads.SESSION_END, body, now));

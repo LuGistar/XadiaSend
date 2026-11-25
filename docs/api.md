@@ -147,10 +147,10 @@ Semantics:
   transfers idempotent and represents legitimate resets.
 * Snapshots whose `captured_at` is older than the stored `statistics_captured_at` are rejected
   with `409 stale_snapshot`. A snapshot with the same `captured_at` is re-applied (idempotent).
-* Client timestamps in the future (`captured_at`, `killed_at`, placement `captured_at`) are clamped to
+* Client timestamps in the future (`captured_at`, `killed_at`) are clamped to
   the server time; data is never rejected because of a fast client clock.
 * `blocks_placed_estimated` comes from the native `minecraft:used` statistic of block items, mapped
-  to the block the item places (see `limitations.md`). Confirmed placements are not touched.
+  to the block the item places (see `limitations.md`).
 * `minecraft:player` is a valid key in `mobs_killed` (Minecraft counts it); the read API excludes it
   from mob rankings because player kills are reported separately.
 
@@ -182,28 +182,12 @@ Response `200`:
 
 Response `200`: `{ "accepted": 1, "duplicates": 0 }`
 
-### POST /api/v1/events/placements
+### POST /api/v1/events/placements (removed)
 
-Block placements observed and confirmed by the client (server acknowledged prediction).
-Extension of the original endpoint list, required to keep confirmed placements separate from
-estimated native values.
-
-```json
-{
-  "player_uuid": "550e8400-e29b-41d4-a716-446655440000",
-  "player_name": "LuLuksa",
-  "batch_id": "c1b0e6a2-9f61-4b7e-8d55-3b2b7e0f3f10",
-  "session_id": "7c4c1f0e-5f4c-4d6c-9a87-0f0d0a3b8c11",
-  "captured_at": "2026-11-25T17:42:00Z",
-  "placements": { "minecraft:oak_planks": 64, "minecraft:torch": 3 }
-}
-```
-
-The counts are **increments**, applied exactly once per `batch_id`. A repeated `batch_id` is ignored.
-Deduplication records are kept for 30 days (by `captured_at`) and pruned afterwards; batches captured
-more than 30 days ago are therefore ignored as well (`applied: false, duplicate: true`).
-
-Response `200`: `{ "applied": true, "duplicate": false }`
+Confirmed placements are no longer tracked; placed blocks come only from the native statistics
+(`blocks_placed_estimated`). The endpoint still exists (hidden from OpenAPI) so that old mod versions
+can drain their queues: it requires a token, ignores the body and answers
+`200 { "applied": false, "duplicate": true }`.
 
 ---
 
@@ -254,7 +238,6 @@ Query: `top` (1–50, default 3) – number of entries in every `top_*` list.
   "top_blocks_mined": [ { "block": "minecraft:stone", "count": 12450 } ],
   "top_blocks_placed": [ { "block": "minecraft:oak_planks", "count": 4200 } ],
   "top_blocks_placed_is_estimate": true,
-  "top_blocks_placed_confirmed": [ { "block": "minecraft:oak_planks", "count": 310 } ],
   "top_mobs_killed": [ { "mob": "minecraft:zombie", "count": 320 } ],
   "tracked_player_kills": [ { "name": "Player2", "uuid": "f81d4fae-…", "count": 4 } ]
 }
@@ -264,8 +247,7 @@ Query: `top` (1–50, default 3) – number of entries in every `top_*` list.
 * `player_kill_count` is the native total. `tracked_player_kill_count` is the number of kills with a
   recognised victim name. `untracked_player_kill_count = max(0, player_kill_count − tracked)` –
   historical or unrecognised kills.
-* `top_blocks_placed` is based on the native estimate (see limitations); `top_blocks_placed_confirmed`
-  only contains placements observed by the mod since it was installed. The two are never summed.
+* `top_blocks_placed` is based on the native `minecraft:used` statistic (an estimate, see limitations).
 * Sorting of every `top_*` list: count descending, then id ascending. Entries with count `0` are
   omitted. `top_mobs_killed` excludes `minecraft:player`.
 * `online` is `true` if the player has a session without `left_at` whose last heartbeat is at most
@@ -281,7 +263,7 @@ All stored statistics of one player (bounded by the size of the game registries,
   "statistics_captured_at": "…", "last_statistics_sync": "…",
   "playtime_ticks": 3030000, "playtime_seconds": 151500,
   "deaths": 12, "player_kill_count": 8,
-  "blocks": [ { "block": "minecraft:stone", "mined": 12450, "placed_estimated": 3, "placed_confirmed": 0 } ],
+  "blocks": [ { "block": "minecraft:stone", "mined": 12450, "placed_estimated": 3 } ],
   "mobs":   [ { "mob": "minecraft:zombie", "count": 320 } ]
 }
 ```

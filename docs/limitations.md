@@ -14,7 +14,6 @@ aus dem, was ein normaler Vanilla-Client vom Server empfängt. Daraus ergeben si
 | Player Kills (Summe) | Native Statistik `minecraft:player_kills` | **exakt**, inkl. historischer Werte |
 | Tode | Native Statistik `minecraft:deaths` | **exakt**, inkl. historischer Werte |
 | Platzierte Blöcke (`placed_estimated`) | Native Statistik `minecraft:used` der Block-Items | **Schätzung**, inkl. historischer Werte |
-| Platzierte Blöcke (`placed_confirmed`) | Eigene Erkennung serverbestätigter Platzierungen | exakt, **nur seit Installation** der Mod |
 | Namen getöteter Spieler | Todesnachrichten im Chat | **teilweise**, nur seit Installation, siehe unten |
 | Online-Status | Heartbeats der Mod | nur Spieler **mit** Mod |
 | Sessions | Beitritt/Verlassen, von der Mod gemeldet | nur seit Installation |
@@ -40,6 +39,8 @@ aus dem, was ein normaler Vanilla-Client vom Server empfängt. Daraus ergeben si
 
 ### Geschätzte Werte (`placed_estimated`, in der API `top_blocks_placed`)
 
+Platzierte Blöcke kommen ausschließlich aus der nativen Statistik; eine eigene Erkennung durch die Mod gibt es nicht.
+
 Minecraft besitzt keine Statistik „platzierte Blöcke“. Die beste vorhandene Näherung ist
 `minecraft:used` für Block-Items: Der Server erhöht sie in `ItemStack.useOn`, wenn die Item-Interaktion
 erfolgreich war – für Block-Items ist das die erfolgreiche Platzierung. Die Mod rechnet das Item auf den
@@ -56,25 +57,6 @@ Abweichungen:
 * Modifizierte Block-Items werden unterstützt, wenn sie von `BlockItem` erben.
 
 Deshalb ist der Wert in der API mit `top_blocks_placed_is_estimate: true` gekennzeichnet.
-
-### Bestätigte Platzierungen (`placed_confirmed`)
-
-Die Mod erkennt eigene Platzierungen über die Vorhersage des Clients: `BlockItem.place` liefert auf dem Client
-einen Erfolg innerhalb von `MultiPlayerGameMode.startPrediction`, die Sequenznummer wird gemerkt. Erst wenn der
-Server diese Sequenz mit `ClientboundBlockChangedAckPacket` bestätigt hat (Korrekturen für abgelehnte
-Platzierungen werden vorher angewendet) und an der Position immer noch der vorhergesagte Block steht, wird die
-Platzierung gezählt. Damit werden fehlgeschlagene Versuche, abgelehnte Aktionen (Spawnschutz, fehlende Rechte,
-Anti-Cheat) und fremde Platzierungen nicht gezählt, jede Vorhersage wird höchstens einmal gezählt.
-
-Grenzen:
-
-* Nur Platzierungen, die die Mod gesehen hat (seit Installation, nur auf dem konfigurierten Server).
-* Wird der Block in derselben Server-Tick-Spanne vor dem Ack durch etwas anderes ersetzt, wird die Platzierung
-  nicht gezählt.
-* Bestätigte Platzierungen werden als Inkremente in Batches mit eindeutiger `batch_id` übertragen. Sie werden
-  **nie** zu den geschätzten Werten addiert – die nativen Werte enthalten neue Platzierungen bereits.
-* Die `batch_id`s merkt sich das Backend nur 30 Tage (damit die Tabelle nicht endlos wächst). Ein Batch, der
-  länger als 30 Tage in der Warteschlange eines Clients lag, wird deshalb verworfen statt doppelt gezählt.
 
 ## Namen getöteter Spieler (PvP)
 

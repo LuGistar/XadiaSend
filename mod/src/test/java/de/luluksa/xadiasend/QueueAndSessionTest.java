@@ -13,7 +13,6 @@ import de.luluksa.xadiasend.net.OutboundQueue;
 import de.luluksa.xadiasend.net.QueueItem;
 import de.luluksa.xadiasend.net.RetryPolicy;
 import de.luluksa.xadiasend.net.SyncWorker;
-import de.luluksa.xadiasend.placement.PlacementBatch;
 import de.luluksa.xadiasend.session.Outbox;
 import de.luluksa.xadiasend.session.SessionManager;
 import de.luluksa.xadiasend.stats.StatsSnapshot;
@@ -106,6 +105,19 @@ class QueueAndSessionTest {
 	}
 
 	@Test
+	void legacyPlacementItemsAreDroppedOnLoad(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("pending-queue.json");
+		Files.writeString(file, """
+				[{"id":"a","kind":"PLACEMENTS","path":"/api/v1/events/placements","playerUuid":"p","createdAt":"t","body":"{}"},
+				 {"id":"b","kind":"KILL","path":"/api/v1/events/kills","playerUuid":"p","createdAt":"t","body":"{}"}]
+				""");
+		OutboundQueue queue = new OutboundQueue(file, 100);
+		assertEquals(1, queue.load(), "old placement batches are dropped, the rest is kept");
+		assertEquals("b", queue.peek().orElseThrow().id());
+		assertTrue(Files.exists(file), "file is not treated as corrupt");
+	}
+
+	@Test
 	void corruptQueueFileIsMovedAside(@TempDir Path dir) throws IOException {
 		Path file = dir.resolve("pending-queue.json");
 		Files.writeString(file, "[{broken");
@@ -135,7 +147,7 @@ class QueueAndSessionTest {
 		queue.add(kill);
 		queue.add(item(QueueItem.Kind.SESSION_START, PLAYER.toString()));
 		queue.add(item(QueueItem.Kind.SESSION_END, PLAYER.toString()));
-		queue.add(item(QueueItem.Kind.PLACEMENTS, PLAYER.toString()));
+		queue.add(item(QueueItem.Kind.STATISTICS, PLAYER.toString()));
 		assertEquals(3, queue.size());
 		assertEquals(kill.id(), queue.peek().orElseThrow().id());
 		assertFalse(queue.snapshot().stream().anyMatch(i -> i.kind() == QueueItem.Kind.SESSION_START));
@@ -323,12 +335,10 @@ class QueueAndSessionTest {
 		assertFalse(sessions.submitSnapshot(snapshot(s.sessionId(), T0.plusSeconds(61))), "no duplicate snapshot");
 		assertFalse(sessions.submitSnapshot(snapshot(UUID.randomUUID(), T0.plusSeconds(62))), "other session");
 
-		sessions.end(T0.plusSeconds(90), Optional.of(snapshot(s.sessionId(), T0.plusSeconds(89))),
-				Optional.of(new PlacementBatch(UUID.randomUUID(), PLAYER, "LuLuksa", s.sessionId(), T0.plusSeconds(90),
-						Map.of("minecraft:stone", 2L))));
+		sessions.end(T0.plusSeconds(90), Optional.of(snapshot(s.sessionId(), T0.plusSeconds(89))));
 		List<QueueItem.Kind> kinds = outbox.items.stream().map(QueueItem::kind).toList();
 		assertEquals(List.of(QueueItem.Kind.SESSION_START, QueueItem.Kind.STATISTICS, QueueItem.Kind.STATISTICS,
-				QueueItem.Kind.PLACEMENTS, QueueItem.Kind.SESSION_END), kinds);
+				QueueItem.Kind.SESSION_END), kinds);
 		assertEquals(1, outbox.cleared);
 		assertFalse(sessions.isActive());
 

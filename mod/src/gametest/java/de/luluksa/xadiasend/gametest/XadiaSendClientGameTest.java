@@ -98,7 +98,7 @@ public final class XadiaSendClientGameTest implements FabricClientGameTest {
 				throw new AssertionError("Statistics should still be complete after respawn");
 			}
 		}
-		// Disconnected: final snapshot, placements and session end are queued. Give the worker time.
+		// Disconnected: final snapshot and session end are queued. Give the worker time.
 		context.waitTicks(20 * 5);
 		if (XadiaSendClient.tracker().flatMap(ClientTracker::activeSessionId).isPresent()) {
 			throw new AssertionError("Session must end on disconnect");

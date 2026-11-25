@@ -153,7 +153,7 @@ XADIASEND_GAMETEST_TOKEN=<token> XADIASEND_GAMETEST_BACKEND=http://localhost:180
 curl http://localhost:18000/api/v1/players/efd0e458-964c-3cb2-bc66-9792d4899dcb/statistics
 ```
 
-Erwartet: `deaths = 1`, `minecraft:dirt` mit `mined ≥ 1`, `placed_estimated = 1`, `placed_confirmed ≥ 1`,
+Erwartet: `deaths = 1`, `minecraft:dirt` mit `mined ≥ 1`, `placed_estimated = 1`,
 ein Kill gegen `GametestVictim`, eine beendete Session. Der Test braucht eine grafische Umgebung und läuft daher
 nicht in GitHub Actions.
 
@@ -168,10 +168,9 @@ Nicht automatisiert prüfbar sind Szenarien mit mehreren echten Spielern und dem
    Log zeigt „Not tracking this connection“, im Backend keine neue Session.
 3. **Adressvarianten**: Server in der Liste als `PLAY.Example.com` und `play.example.com:25565` eintragen →
    beide werden erfasst.
-4. **Abgelehnte Platzierung**: Im Spawnschutz (als Nicht-OP) Blöcke setzen → `placed_confirmed` steigt nicht.
-5. **Verbindungsabbruch**: Netzwerk während des Spiels trennen → nach Wiederverbindung neue Session,
+4. **Verbindungsabbruch**: Netzwerk während des Spiels trennen → nach Wiederverbindung neue Session,
    alte Session endet, nichts doppelt.
-6. **Backend offline**: Backend stoppen, spielen, Minecraft beenden, Backend starten, Minecraft starten →
+5. **Backend offline**: Backend stoppen, spielen, Minecraft beenden, Backend starten, Minecraft starten →
    Log „Restored N pending item(s)“, Daten erscheinen im Backend. (Automatisiert per Game Test verifiziert,
    aber mit dem Produktivserver wiederholen.)
-7. **Ungültiger Token**: falschen Token eintragen → Log-Warnung „Backend refused the API token“, Spiel läuft normal.
+6. **Ungültiger Token**: falschen Token eintragen → Log-Warnung „Backend refused the API token“, Spiel läuft normal.

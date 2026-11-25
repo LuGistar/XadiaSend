@@ -3,7 +3,6 @@ package de.luluksa.xadiasend.net;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import de.luluksa.xadiasend.kill.KillEvent;
-import de.luluksa.xadiasend.placement.PlacementBatch;
 import de.luluksa.xadiasend.stats.StatsSnapshot;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -17,7 +16,6 @@ public final class ApiPayloads {
 	public static final String SESSION_END = "/api/v1/session/end";
 	public static final String STATISTICS_SYNC = "/api/v1/statistics/sync";
 	public static final String KILL_EVENTS = "/api/v1/events/kills";
-	public static final String PLACEMENTS = "/api/v1/events/placements";
 
 	static final int MAX_NAME_LENGTH = 64;
 
@@ -81,15 +79,6 @@ public final class ApiPayloads {
 		JsonArray events = new JsonArray();
 		events.add(item);
 		json.add("events", events);
-		return json;
-	}
-
-	public static JsonObject placements(PlacementBatch batch) {
-		JsonObject json = player(batch.playerUuid(), batch.playerName());
-		json.addProperty("batch_id", batch.batchId().toString());
-		json.addProperty("session_id", batch.sessionId().toString());
-		json.addProperty("captured_at", timestamp(batch.capturedAt()));
-		json.add("placements", counters(batch.placements()));
 		return json;
 	}
 

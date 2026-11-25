@@ -1,24 +1,21 @@
-"""Native statistics snapshots, confirmed placements and PvP events."""
+"""Native statistics snapshots and PvP events."""
 
 import uuid
 from collections.abc import Iterable, Iterator, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import TypeVar
 
-from sqlalchemy import String, all_, bindparam, delete, update
+from sqlalchemy import String, all_, bindparam, delete
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.orm import Session
 
 from app.errors import ApiError
-from app.models import BlockStatistic, MobStatistic, PlacementBatch, PlayerKill
+from app.models import BlockStatistic, MobStatistic, PlayerKill
 from app.schemas import KillEventIn, StatisticsSyncRequest
 from app.services.players import lock_player, upsert_player
 
 # psycopg allows 65535 bind parameters per statement; stay well below.
 INSERT_CHUNK = 2_000
-# Deduplication records of placement batches are only needed while a client may still resend a batch.
-# Older records are pruned, and batches captured before this window are ignored so they cannot be counted twice.
-PLACEMENT_BATCH_RETENTION = timedelta(days=30)
 
 T = TypeVar("T")
 
@@ -59,7 +56,7 @@ def sync_statistics(db: Session, request: StatisticsSyncRequest, now: datetime) 
     player.statistics_captured_at = captured_at
     player.last_statistics_sync = now
 
-    # Blocks: upsert native counters; confirmed placements are left untouched.
+    # Blocks: replace.
     block_ids = sorted(set(request.blocks_mined) | set(request.blocks_placed_estimated))
     rows = [
         {
@@ -83,23 +80,12 @@ def sync_statistics(db: Session, request: StatisticsSyncRequest, now: datetime) 
             | (BlockStatistic.placed_count != stmt.excluded.placed_count),
         )
         db.execute(stmt)
-    # Native counters missing from the complete snapshot are zero (e.g. after a statistics reset). Rows that
-    # would be all zero are deleted instead of kept; rows with confirmed placements keep those.
+    # Blocks missing from the complete snapshot are zero (e.g. after a statistics reset): no row needed.
     db.execute(
         delete(BlockStatistic).where(
             BlockStatistic.player_uuid == request.player_uuid,
             _not_in(BlockStatistic.block_id, block_ids),
-            BlockStatistic.placed_confirmed_count == 0,
         )
-    )
-    db.execute(
-        update(BlockStatistic)
-        .where(
-            BlockStatistic.player_uuid == request.player_uuid,
-            _not_in(BlockStatistic.block_id, block_ids),
-            (BlockStatistic.mined_count != 0) | (BlockStatistic.placed_count != 0),
-        )
-        .values(mined_count=0, placed_count=0, updated_at=now)
     )
 
     # Mobs: replace.
@@ -124,55 +110,6 @@ def sync_statistics(db: Session, request: StatisticsSyncRequest, now: datetime) 
 
     db.commit()
     return captured_at
-
-
-def apply_placement_batch(
-    db: Session,
-    *,
-    player_uuid: uuid.UUID,
-    player_name: str,
-    batch_id: uuid.UUID,
-    session_id: uuid.UUID | None,
-    captured_at: datetime,
-    placements: dict[str, int],
-    now: datetime,
-) -> bool:
-    """Add confirmed placements exactly once per batch. Returns False for a duplicate or too old batch."""
-    captured_at = _clamp_future(captured_at, now)
-    cutoff = now - PLACEMENT_BATCH_RETENTION
-    if captured_at < cutoff:
-        # Its deduplication record may already be pruned: applying it could count it twice.
-        return False
-    upsert_player(db, player_uuid, player_name, now)
-    lock_player(db, player_uuid)
-    db.execute(
-        delete(PlacementBatch).where(PlacementBatch.player_uuid == player_uuid, PlacementBatch.captured_at < cutoff)
-    )
-    inserted = db.scalar(
-        insert(PlacementBatch)
-        .values(batch_id=batch_id, player_uuid=player_uuid, session_id=session_id, captured_at=captured_at)
-        .on_conflict_do_nothing(index_elements=[PlacementBatch.batch_id])
-        .returning(PlacementBatch.batch_id)
-    )
-    if inserted is None:
-        db.rollback()
-        return False
-    rows = [
-        {"player_uuid": player_uuid, "block_id": block_id, "placed_confirmed_count": count}
-        for block_id, count in sorted(placements.items())
-    ]
-    for chunk in _chunks(rows, INSERT_CHUNK):
-        stmt = insert(BlockStatistic).values(list(chunk))
-        stmt = stmt.on_conflict_do_update(
-            index_elements=[BlockStatistic.player_uuid, BlockStatistic.block_id],
-            set_={
-                "placed_confirmed_count": BlockStatistic.placed_confirmed_count + stmt.excluded.placed_confirmed_count,
-                "updated_at": now,
-            },
-        )
-        db.execute(stmt)
-    db.commit()
-    return True
 
 
 def record_kills(

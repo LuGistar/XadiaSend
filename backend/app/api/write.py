@@ -8,7 +8,6 @@ from app.schemas import (
     ErrorResponse,
     KillEventsRequest,
     KillEventsResponse,
-    PlacementBatchRequest,
     PlacementBatchResponse,
     SessionEndRequest,
     SessionHeartbeatRequest,
@@ -117,17 +116,13 @@ def events_kills(body: KillEventsRequest, token: CurrentToken, db: DbSession, no
     return KillEventsResponse(accepted=accepted, duplicates=duplicates)
 
 
-@router.post("/events/placements", response_model=PlacementBatchResponse, summary="Report confirmed block placements")
-def events_placements(body: PlacementBatchRequest, token: CurrentToken, db: DbSession, now: Now):
-    ensure_same_player(token, body.player_uuid)
-    applied = statistics.apply_placement_batch(
-        db,
-        player_uuid=body.player_uuid,
-        player_name=body.player_name,
-        batch_id=body.batch_id,
-        session_id=body.session_id,
-        captured_at=body.captured_at,
-        placements=body.placements,
-        now=now,
-    )
-    return PlacementBatchResponse(applied=applied, duplicate=not applied)
+@router.post(
+    "/events/placements",
+    response_model=PlacementBatchResponse,
+    include_in_schema=False,
+    deprecated=True,
+)
+def events_placements(token: CurrentToken, db: DbSession):
+    """Removed feature. Old mod versions still send queued batches; accept and discard them so their queue drains."""
+    db.commit()  # persist last_used_at of per-player tokens
+    return PlacementBatchResponse(applied=False, duplicate=True)

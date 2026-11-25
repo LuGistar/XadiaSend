@@ -1,10 +1,10 @@
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.database import get_session_factory
-from app.models import BlockStatistic, PlacementBatch
+from app.models import BlockStatistic
 from tests.conftest import Clock, TestPlayer
 
 
@@ -103,34 +103,17 @@ def test_legitimate_reset_is_stored(client: TestClient, alice: TestPlayer, clock
     stats = _stats(client, alice)
     assert stats["deaths"] == 0
     assert stats["playtime_ticks"] == 40
-    assert stats["blocks"] == [{"block": "minecraft:dirt", "mined": 1, "placed_estimated": 0, "placed_confirmed": 0}]
+    assert stats["blocks"] == [{"block": "minecraft:dirt", "mined": 1, "placed_estimated": 0}]
     assert stats["mobs"] == []
 
 
-def test_reset_keeps_confirmed_placements(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
-    _sync(client, alice, clock.iso(), blocks_placed_estimated={"minecraft:stone": 10})
-    response = client.post(
-        "/api/v1/events/placements",
-        json=alice.body(batch_id=str(uuid.uuid4()), captured_at=clock.iso(), placements={"minecraft:stone": 4}),
-        headers=alice.headers,
-    )
-    assert response.json() == {"applied": True, "duplicate": False}
-    clock.advance(60)
-    _sync(client, alice, clock.iso())
-    blocks = _stats(client, alice)["blocks"]
-    assert blocks == [{"block": "minecraft:stone", "mined": 0, "placed_estimated": 0, "placed_confirmed": 4}]
-
-
-def test_placement_batches_are_applied_once(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
-    batch = alice.body(batch_id=str(uuid.uuid4()), captured_at=clock.iso(), placements={"minecraft:torch": 3})
-    first = client.post("/api/v1/events/placements", json=batch, headers=alice.headers)
-    second = client.post("/api/v1/events/placements", json=batch, headers=alice.headers)
-    assert first.json() == {"applied": True, "duplicate": False}
-    assert second.json() == {"applied": False, "duplicate": True}
-    other = alice.body(batch_id=str(uuid.uuid4()), captured_at=clock.iso(), placements={"minecraft:torch": 2})
-    client.post("/api/v1/events/placements", json=other, headers=alice.headers)
-    blocks = _stats(client, alice)["blocks"]
-    assert blocks[0]["placed_confirmed"] == 5
+def test_removed_placements_endpoint_accepts_and_discards(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
+    """Old mod versions still send queued placement batches; they must get 200 so their queue drains."""
+    body = alice.body(batch_id=str(uuid.uuid4()), captured_at=clock.iso(), placements={"minecraft:torch": 3})
+    response = client.post("/api/v1/events/placements", json=body, headers=alice.headers)
+    assert response.json() == {"applied": False, "duplicate": True}
+    assert client.post("/api/v1/events/placements", json=body).status_code == 401
+    assert _stats(client, alice)["blocks"] == []
 
 
 def test_top_three_sorted_with_tiebreak(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
@@ -220,30 +203,6 @@ def test_multiple_players_are_isolated(client: TestClient, alice: TestPlayer, bo
         "blocks_placed",
         "mob_kills",
     }
-
-
-def _placements(client: TestClient, player: TestPlayer, captured_at: str, **placements: int):
-    body = player.body(batch_id=str(uuid.uuid4()), captured_at=captured_at, placements=placements)
-    return client.post("/api/v1/events/placements", json=body, headers=player.headers)
-
-
-def _batch_count() -> int:
-    with get_session_factory()() as db:
-        return db.scalar(select(func.count()).select_from(PlacementBatch))
-
-
-def test_old_placement_batches_are_pruned_and_ignored(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
-    assert _placements(client, alice, clock.iso(), **{"minecraft:torch": 3}).json()["applied"] is True
-    assert _batch_count() == 1
-    clock.advance(31 * 24 * 3600)
-    # A batch captured before the retention window is ignored (its dedup record may be gone).
-    assert _placements(client, alice, clock.iso(-31 * 24 * 3600), **{"minecraft:torch": 3}).json() == {
-        "applied": False,
-        "duplicate": True,
-    }
-    assert _placements(client, alice, clock.iso(), **{"minecraft:torch": 2}).json()["applied"] is True
-    assert _batch_count() == 1, "the expired dedup record was pruned"
-    assert _stats(client, alice)["blocks"][0]["placed_confirmed"] == 5
 
 
 def test_snapshot_deletes_rows_that_drop_to_zero(client: TestClient, alice: TestPlayer, clock: Clock) -> None:
