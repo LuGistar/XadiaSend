@@ -17,6 +17,7 @@ public record StatsSnapshot(
 		long deaths,
 		long playerKills,
 		long distanceWalkedCm,
+		long distanceTotalCm,
 		long damageDealt,
 		long damageTaken,
 		Map<String, Long> blocksMined,

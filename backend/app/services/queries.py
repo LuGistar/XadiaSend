@@ -41,6 +41,7 @@ LEADERBOARD_METRICS: tuple[LeaderboardMetric, ...] = (
     "blocks_placed",
     "mob_kills",
     "distance_walked",
+    "distance_total",
     "damage_dealt",
     "damage_taken",
 )
@@ -52,6 +53,7 @@ LEADERBOARD_UNITS: dict[LeaderboardMetric, str] = {
     "blocks_placed": "count_estimated",
     "mob_kills": "count",
     "distance_walked": "meters",
+    "distance_total": "meters",
     "damage_dealt": "health_points",
     "damage_taken": "health_points",
 }
@@ -64,6 +66,7 @@ def _ticks_to_seconds(ticks: int) -> int:
 def _movement_and_damage(player: Player) -> dict[str, int]:
     return {
         "distance_walked_m": player.distance_walked_cm // CM_PER_METER,
+        "distance_total_m": player.distance_total_cm // CM_PER_METER,
         "damage_dealt": player.damage_dealt // DAMAGE_PER_HEALTH_POINT,
         "damage_taken": player.damage_taken // DAMAGE_PER_HEALTH_POINT,
     }
@@ -208,6 +211,7 @@ def get_statistics(db: Session, player_uuid: uuid.UUID) -> PlayerStatistics:
         deaths=player.deaths,
         player_kill_count=player.player_kill_count,
         distance_walked_cm=player.distance_walked_cm,
+        distance_total_cm=player.distance_total_cm,
         **_movement_and_damage(player),
         blocks=[
             BlockStatisticOut(
@@ -293,6 +297,8 @@ def _leaderboard_value_query(metric: LeaderboardMetric) -> Select:
             return select(Player.uuid, Player.name, Player.player_kill_count.label("value"))
         case "distance_walked":
             return select(Player.uuid, Player.name, (Player.distance_walked_cm // CM_PER_METER).label("value"))
+        case "distance_total":
+            return select(Player.uuid, Player.name, (Player.distance_total_cm // CM_PER_METER).label("value"))
         case "damage_dealt":
             return select(Player.uuid, Player.name, (Player.damage_dealt // DAMAGE_PER_HEALTH_POINT).label("value"))
         case "damage_taken":

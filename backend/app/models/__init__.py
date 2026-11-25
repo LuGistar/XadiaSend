@@ -39,6 +39,8 @@ class Player(Base):
     player_kill_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     # minecraft:walk_one_cm (centimetres, walking only).
     distance_walked_cm: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    # Sum of all minecraft:*_one_cm statistics (every kind of movement, centimetres).
+    distance_total_cm: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     # minecraft:damage_dealt / damage_taken in the native unit: tenths of health points.
     damage_dealt: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     damage_taken: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
@@ -58,6 +60,7 @@ class Player(Base):
         CheckConstraint("deaths >= 0", name="ck_players_deaths_non_negative"),
         CheckConstraint("player_kill_count >= 0", name="ck_players_kills_non_negative"),
         CheckConstraint("distance_walked_cm >= 0", name="ck_players_walked_non_negative"),
+        CheckConstraint("distance_total_cm >= 0", name="ck_players_distance_total_non_negative"),
         CheckConstraint("damage_dealt >= 0", name="ck_players_damage_dealt_non_negative"),
         CheckConstraint("damage_taken >= 0", name="ck_players_damage_taken_non_negative"),
         Index("ix_players_name_lower", func.lower(name)),

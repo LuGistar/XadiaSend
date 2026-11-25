@@ -14,6 +14,7 @@ aus dem, was ein normaler Vanilla-Client vom Server empfängt. Daraus ergeben si
 | Player Kills (Summe) | Native Statistik `minecraft:player_kills` | **exakt**, inkl. historischer Werte |
 | Tode | Native Statistik `minecraft:deaths` | **exakt**, inkl. historischer Werte |
 | Gelaufene Distanz | Native Statistik `minecraft:walk_one_cm` | **exakt**, inkl. historischer Werte; nur Gehen (Sprinten, Schwimmen, Fliegen usw. sind eigene Statistiken) |
+| Gesamtstrecke | Summe aller nativen `minecraft:*_one_cm`-Statistiken (Gehen, Sprinten, Schleichen, Schwimmen, Klettern, Fallen, Fliegen, Elytra, Boot, Lore, Reiten …) | **exakt**, inkl. historischer Werte |
 | Schaden ausgeteilt / erlitten | Native Statistiken `minecraft:damage_dealt` / `minecraft:damage_taken` | **exakt**, inkl. historischer Werte; in der API in Lebenspunkten (2 HP = 1 Herz), abgerundet |
 | Platzierte Blöcke (`placed_estimated`) | Native Statistik `minecraft:used` der Block-Items | **Schätzung**, inkl. historischer Werte |
 | Namen getöteter Spieler | Todesnachrichten im Chat | **teilweise**, nur seit Installation, siehe unten |

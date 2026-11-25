@@ -24,6 +24,8 @@ public final class NativeStatsStore {
 	public static final String PLAYER_KILLS = "minecraft:player_kills";
 	/** Centimetres walked (without sprinting, swimming, flying, ...). */
 	public static final String WALK_ONE_CM = "minecraft:walk_one_cm";
+	/** Suffix of every distance statistic (walking, sprinting, swimming, flying, riding, ...). */
+	public static final String DISTANCE_SUFFIX = "_one_cm";
 	/** Damage in tenths of health points. */
 	public static final String DAMAGE_DEALT = "minecraft:damage_dealt";
 	public static final String DAMAGE_TAKEN = "minecraft:damage_taken";
@@ -84,6 +86,17 @@ public final class NativeStatsStore {
 		return custom.getOrDefault(statId, 0L);
 	}
 
+	/** Sum of all {@code minecraft:*_one_cm} statistics: every kind of movement, in centimetres. */
+	public long totalDistanceCm() {
+		long total = 0;
+		for (Map.Entry<String, Long> entry : custom.entrySet()) {
+			if (entry.getKey().startsWith("minecraft:") && entry.getKey().endsWith(DISTANCE_SUFFIX)) {
+				total += entry.getValue();
+			}
+		}
+		return total;
+	}
+
 	/** Builds an immutable snapshot, or empty if the first full statistics packet has not arrived yet. */
 	public Optional<StatsSnapshot> snapshot(UUID playerUuid, String playerName, UUID sessionId) {
 		if (!complete) {
@@ -102,6 +115,7 @@ public final class NativeStatsStore {
 				custom(DEATHS),
 				custom(PLAYER_KILLS),
 				custom(WALK_ONE_CM),
+				totalDistanceCm(),
 				custom(DAMAGE_DEALT),
 				custom(DAMAGE_TAKEN),
 				withoutZeros(mined),

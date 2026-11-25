@@ -112,7 +112,7 @@ Browser-Zugriff von einer anderen Domain erfordert `CORS_ORIGINS` in `.env`.
 
 | Daten | Genauigkeit |
 |---|---|
-| Spielzeit, abgebaute Blöcke, getötete Mobs, Player Kills (Summe), Tode, gelaufene Distanz, Schaden ausgeteilt/erlitten | exakt, inkl. Historie (native Statistik) |
+| Spielzeit, abgebaute Blöcke, getötete Mobs, Player Kills (Summe), Tode, Gesamtstrecke, gelaufene Distanz, Schaden ausgeteilt/erlitten | exakt, inkl. Historie (native Statistik) |
 | Platzierte Blöcke `top_blocks_placed` | **geschätzt** aus `minecraft:used` der Block-Items, inkl. Historie |
 | Namen getöteter Spieler | aus Todesnachrichten, nur seit Installation; `untracked_player_kill_count` zeigt die Lücke |
 | Online-Status, Sessions | nur Spieler mit Mod |

@@ -78,6 +78,7 @@ class StatisticsSyncRequest(PlayerWrite):
     player_kills: Counter
     # Optional for older mod versions; omitted values keep the stored ones.
     distance_walked_cm: Counter | None = None
+    distance_total_cm: Counter | None = Field(None, description="Sum of all minecraft:*_one_cm statistics")
     damage_dealt: Counter | None = Field(None, description="Tenths of health points (native unit)")
     damage_taken: Counter | None = Field(None, description="Tenths of health points (native unit)")
     blocks_mined: CounterMap = Field(default_factory=dict)
@@ -134,6 +135,7 @@ class PlayerSummary(BaseModel):
     deaths: int
     player_kill_count: int
     distance_walked_m: int
+    distance_total_m: int
     damage_dealt: int = Field(description="Health points (2 HP = 1 heart)")
     damage_taken: int = Field(description="Health points (2 HP = 1 heart)")
 
@@ -165,6 +167,7 @@ class PlayerProfile(BaseModel):
     deaths: int
     player_kill_count: int
     distance_walked_m: int
+    distance_total_m: int
     damage_dealt: int = Field(description="Health points (2 HP = 1 heart)")
     damage_taken: int = Field(description="Health points (2 HP = 1 heart)")
     tracked_player_kill_count: int
@@ -193,6 +196,8 @@ class PlayerStatistics(BaseModel):
     player_kill_count: int
     distance_walked_cm: int
     distance_walked_m: int
+    distance_total_cm: int
+    distance_total_m: int
     damage_dealt: int = Field(description="Health points (2 HP = 1 heart)")
     damage_taken: int = Field(description="Health points (2 HP = 1 heart)")
     blocks: list[BlockStatisticOut]
@@ -229,6 +234,7 @@ LeaderboardMetric = Literal[
     "blocks_placed",
     "mob_kills",
     "distance_walked",
+    "distance_total",
     "damage_dealt",
     "damage_taken",
 ]
