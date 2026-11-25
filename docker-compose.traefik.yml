@@ -18,7 +18,7 @@ services:
       traefik.http.routers.xadiasend.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
       traefik.http.routers.xadiasend.tls: "true"
       # Add your certificate resolver if it is not configured on the entrypoint, e.g.:
-      # traefik.http.routers.xadiasend.tls.certresolver: letsencrypt
+      traefik.http.routers.xadiasend.tls.certresolver: le
       traefik.http.services.xadiasend.loadbalancer.server.port: "8000"
 
 networks:
