@@ -46,6 +46,9 @@ class TrackingLogicTest {
 		store.putCustom(NativeStatsStore.PLAY_TIME, 72_000);
 		store.putCustom(NativeStatsStore.DEATHS, 3);
 		store.putCustom(NativeStatsStore.PLAYER_KILLS, 2);
+		store.putCustom(NativeStatsStore.WALK_ONE_CM, 1_534_299);
+		store.putCustom(NativeStatsStore.DAMAGE_DEALT, 48_219);
+		store.putCustom(NativeStatsStore.DAMAGE_TAKEN, 23_115);
 		store.putKilled("minecraft:zombie", 10);
 		store.putKilled("minecraft:player", 2);
 		store.putBlockItemUsed("minecraft:redstone", "minecraft:redstone_wire", 7);
@@ -60,6 +63,9 @@ class TrackingLogicTest {
 		assertEquals(72_000, snapshot.playtimeTicks());
 		assertEquals(3, snapshot.deaths());
 		assertEquals(2, snapshot.playerKills());
+		assertEquals(1_534_299, snapshot.distanceWalkedCm());
+		assertEquals(48_219, snapshot.damageDealt());
+		assertEquals(23_115, snapshot.damageTaken());
 		assertEquals(Map.of("minecraft:stone", 510L), snapshot.blocksMined());
 		assertEquals(Map.of("minecraft:redstone_wire", 7L, "minecraft:torch", 4L), snapshot.blocksPlacedEstimated());
 		assertEquals(Map.of("minecraft:zombie", 10L, "minecraft:player", 2L), snapshot.mobsKilled());
@@ -68,7 +74,7 @@ class TrackingLogicTest {
 	@Test
 	void statisticsPayloadMatchesApiContract() {
 		StatsSnapshot snapshot = new StatsSnapshot(LOCAL, "LuLuksa", SESSION, Instant.parse("2026-11-25T17:41:00.123456Z"),
-				3_030_000, 12, 8, Map.of("minecraft:stone", 12_450L), Map.of("minecraft:oak_planks", 4200L),
+				3_030_000, 12, 8, 1_534_200, 48_210, 23_115, Map.of("minecraft:stone", 12_450L), Map.of("minecraft:oak_planks", 4200L),
 				Map.of("minecraft:zombie", 320L));
 		JsonObject json = ApiPayloads.statistics(snapshot);
 		assertEquals(LOCAL.toString(), json.get("player_uuid").getAsString());
@@ -76,6 +82,9 @@ class TrackingLogicTest {
 		assertEquals(SESSION.toString(), json.get("session_id").getAsString());
 		assertEquals("2026-11-25T17:41:00.123Z", json.get("captured_at").getAsString());
 		assertEquals(3_030_000, json.get("playtime_ticks").getAsLong());
+		assertEquals(1_534_200, json.get("distance_walked_cm").getAsLong());
+		assertEquals(48_210, json.get("damage_dealt").getAsLong());
+		assertEquals(23_115, json.get("damage_taken").getAsLong());
 		assertEquals(12_450, json.getAsJsonObject("blocks_mined").get("minecraft:stone").getAsLong());
 		assertEquals(4200, json.getAsJsonObject("blocks_placed_estimated").get("minecraft:oak_planks").getAsLong());
 		assertEquals(320, json.getAsJsonObject("mobs_killed").get("minecraft:zombie").getAsLong());

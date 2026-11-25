@@ -134,6 +134,9 @@ Absolute values of the **complete** native statistics as received from the Minec
   "playtime_ticks": 3030000,
   "deaths": 12,
   "player_kills": 8,
+  "distance_walked_cm": 1534200,
+  "damage_dealt": 48210,
+  "damage_taken": 23115,
   "blocks_mined": { "minecraft:stone": 12450, "minecraft:dirt": 870 },
   "blocks_placed_estimated": { "minecraft:oak_planks": 4200 },
   "mobs_killed": { "minecraft:zombie": 320 }
@@ -142,6 +145,10 @@ Absolute values of the **complete** native statistics as received from the Minec
 
 Semantics:
 
+* `distance_walked_cm` = `minecraft:walk_one_cm` (walking only; sprinting, swimming, flying etc. are separate
+  vanilla statistics and not included). `damage_dealt` / `damage_taken` = `minecraft:damage_dealt` /
+  `minecraft:damage_taken` in the native unit **tenths of health points** (10 = 1 HP = half a heart).
+  The three fields are optional: if a client omits them (older mod versions), the stored values are kept.
 * The snapshot **replaces** the stored native statistics of the player: values are stored as
   sent (no addition), blocks/mobs missing from the snapshot are set to `0`. This makes repeated
   transfers idempotent and represents legitimate resets.
@@ -211,7 +218,10 @@ Sorted by name (case-insensitive), then UUID.
       "last_seen": "2026-11-25T17:45:00Z",
       "playtime_seconds": 151500,
       "deaths": 12,
-      "player_kill_count": 8
+      "player_kill_count": 8,
+      "distance_walked_m": 15342,
+      "damage_dealt": 4821,
+      "damage_taken": 2311
     }
   ],
   "page": 1, "page_size": 25, "total": 1
@@ -233,6 +243,9 @@ Query: `top` (1–50, default 3) – number of entries in every `top_*` list.
   "playtime_seconds": 151500,
   "deaths": 12,
   "player_kill_count": 8,
+  "distance_walked_m": 15342,
+  "damage_dealt": 4821,
+  "damage_taken": 2311,
   "tracked_player_kill_count": 4,
   "untracked_player_kill_count": 4,
   "top_blocks_mined": [ { "block": "minecraft:stone", "count": 12450 } ],
@@ -244,6 +257,8 @@ Query: `top` (1–50, default 3) – number of entries in every `top_*` list.
 ```
 
 * `playtime_seconds = playtime_ticks / 20` (rounded down).
+* `distance_walked_m = distance_walked_cm / 100` and `damage_dealt` / `damage_taken` in health points
+  (native value / 10, as in the in-game statistics screen; 2 HP = 1 heart), all rounded down.
 * `player_kill_count` is the native total. `tracked_player_kill_count` is the number of kills with a
   recognised victim name. `untracked_player_kill_count = max(0, player_kill_count − tracked)` –
   historical or unrecognised kills.
@@ -263,6 +278,7 @@ All stored statistics of one player (bounded by the size of the game registries,
   "statistics_captured_at": "…", "last_statistics_sync": "…",
   "playtime_ticks": 3030000, "playtime_seconds": 151500,
   "deaths": 12, "player_kill_count": 8,
+  "distance_walked_cm": 1534200, "distance_walked_m": 15342, "damage_dealt": 4821, "damage_taken": 2311,
   "blocks": [ { "block": "minecraft:stone", "mined": 12450, "placed_estimated": 3 } ],
   "mobs":   [ { "mob": "minecraft:zombie", "count": 320 } ]
 }
@@ -297,7 +313,8 @@ Paginated sessions, newest first.
 ### GET /api/v1/leaderboards
 
 Query: `metric` (optional, one of `playtime`, `deaths`, `player_kills`, `blocks_mined`,
-`blocks_placed`, `mob_kills`), `limit` (1–100, default 10).
+`blocks_placed`, `mob_kills`, `distance_walked`, `damage_dealt`, `damage_taken`), `limit` (1–100, default 10).
+Units: `distance_walked` in `meters`, `damage_dealt` / `damage_taken` in `health_points`.
 Without `metric` all metrics are returned. Ties are broken by player name, then UUID.
 `blocks_placed` uses the estimated native values; `mob_kills` excludes `minecraft:player`.
 

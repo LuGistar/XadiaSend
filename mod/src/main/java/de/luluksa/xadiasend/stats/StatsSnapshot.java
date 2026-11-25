@@ -16,6 +16,9 @@ public record StatsSnapshot(
 		long playtimeTicks,
 		long deaths,
 		long playerKills,
+		long distanceWalkedCm,
+		long damageDealt,
+		long damageTaken,
 		Map<String, Long> blocksMined,
 		Map<String, Long> blocksPlacedEstimated,
 		Map<String, Long> mobsKilled) {

@@ -37,6 +37,11 @@ class Player(Base):
     playtime_ticks: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     deaths: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     player_kill_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    # minecraft:walk_one_cm (centimetres, walking only).
+    distance_walked_cm: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    # minecraft:damage_dealt / damage_taken in the native unit: tenths of health points.
+    damage_dealt: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    damage_taken: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     first_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Server time when the last snapshot was stored.
@@ -52,6 +57,9 @@ class Player(Base):
         CheckConstraint("playtime_ticks >= 0", name="ck_players_playtime_non_negative"),
         CheckConstraint("deaths >= 0", name="ck_players_deaths_non_negative"),
         CheckConstraint("player_kill_count >= 0", name="ck_players_kills_non_negative"),
+        CheckConstraint("distance_walked_cm >= 0", name="ck_players_walked_non_negative"),
+        CheckConstraint("damage_dealt >= 0", name="ck_players_damage_dealt_non_negative"),
+        CheckConstraint("damage_taken >= 0", name="ck_players_damage_taken_non_negative"),
         Index("ix_players_name_lower", func.lower(name)),
     )
 

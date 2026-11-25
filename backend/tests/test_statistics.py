@@ -202,6 +202,9 @@ def test_multiple_players_are_isolated(client: TestClient, alice: TestPlayer, bo
         "blocks_mined",
         "blocks_placed",
         "mob_kills",
+        "distance_walked",
+        "damage_dealt",
+        "damage_taken",
     }
 
 
@@ -212,3 +215,27 @@ def test_snapshot_deletes_rows_that_drop_to_zero(client: TestClient, alice: Test
     with get_session_factory()() as db:
         ids = db.scalars(select(BlockStatistic.block_id).where(BlockStatistic.player_uuid == alice.uuid)).all()
     assert ids == ["minecraft:dirt"]
+
+
+def test_distance_and_damage(client: TestClient, alice: TestPlayer, bob: TestPlayer, clock: Clock) -> None:
+    _sync(client, alice, clock.iso(), distance_walked_cm=1_534_299, damage_dealt=48_219, damage_taken=23_115)
+    _sync(client, bob, clock.iso(), distance_walked_cm=99, damage_dealt=5, damage_taken=0)
+
+    stats = _stats(client, alice)
+    assert (stats["distance_walked_cm"], stats["distance_walked_m"]) == (1_534_299, 15_342)
+    assert (stats["damage_dealt"], stats["damage_taken"]) == (4_821, 2_311)
+    profile = client.get(f"/api/v1/players/{alice.uuid}").json()
+    assert (profile["distance_walked_m"], profile["damage_dealt"], profile["damage_taken"]) == (15_342, 4_821, 2_311)
+    summary = next(p for p in client.get("/api/v1/players").json()["items"] if p["name"] == "Alice")
+    assert summary["distance_walked_m"] == 15_342
+
+    boards = {b["metric"]: b for b in client.get("/api/v1/leaderboards").json()["leaderboards"]}
+    assert boards["distance_walked"]["unit"] == "meters"
+    assert [e["value"] for e in boards["distance_walked"]["entries"]] == [15_342]  # bob's 0 m is omitted
+    assert boards["damage_dealt"]["unit"] == "health_points"
+    assert [e["name"] for e in boards["damage_taken"]["entries"]] == ["Alice"]
+
+    # Older mod versions omit the fields: stored values are kept, not reset to 0.
+    clock.advance(60)
+    _sync(client, alice, clock.iso(), playtime_ticks=40)
+    assert _stats(client, alice)["damage_dealt"] == 4_821

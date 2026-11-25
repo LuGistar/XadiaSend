@@ -307,7 +307,7 @@ class QueueAndSessionTest {
 	}
 
 	private static StatsSnapshot snapshot(UUID session, Instant at) {
-		return new StatsSnapshot(PLAYER, "LuLuksa", session, at, 100, 1, 0, Map.of("minecraft:stone", 3L), Map.of(),
+		return new StatsSnapshot(PLAYER, "LuLuksa", session, at, 100, 1, 0, 0, 0, 0, Map.of("minecraft:stone", 3L), Map.of(),
 				Map.of());
 	}
 

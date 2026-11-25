@@ -61,6 +61,9 @@ public final class ApiPayloads {
 		json.addProperty("playtime_ticks", snapshot.playtimeTicks());
 		json.addProperty("deaths", snapshot.deaths());
 		json.addProperty("player_kills", snapshot.playerKills());
+		json.addProperty("distance_walked_cm", snapshot.distanceWalkedCm());
+		json.addProperty("damage_dealt", snapshot.damageDealt());
+		json.addProperty("damage_taken", snapshot.damageTaken());
 		json.add("blocks_mined", counters(snapshot.blocksMined()));
 		json.add("blocks_placed_estimated", counters(snapshot.blocksPlacedEstimated()));
 		json.add("mobs_killed", counters(snapshot.mobsKilled()));

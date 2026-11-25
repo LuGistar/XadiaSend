@@ -30,6 +30,8 @@ from app.services.sessions import is_session_online, online_condition
 
 PLAYER_ENTITY_ID = "minecraft:player"
 TICKS_PER_SECOND = 20
+CM_PER_METER = 100
+DAMAGE_PER_HEALTH_POINT = 10  # native damage statistics are tenths of health points
 
 LEADERBOARD_METRICS: tuple[LeaderboardMetric, ...] = (
     "playtime",
@@ -38,6 +40,9 @@ LEADERBOARD_METRICS: tuple[LeaderboardMetric, ...] = (
     "blocks_mined",
     "blocks_placed",
     "mob_kills",
+    "distance_walked",
+    "damage_dealt",
+    "damage_taken",
 )
 LEADERBOARD_UNITS: dict[LeaderboardMetric, str] = {
     "playtime": "seconds",
@@ -46,11 +51,22 @@ LEADERBOARD_UNITS: dict[LeaderboardMetric, str] = {
     "blocks_mined": "count",
     "blocks_placed": "count_estimated",
     "mob_kills": "count",
+    "distance_walked": "meters",
+    "damage_dealt": "health_points",
+    "damage_taken": "health_points",
 }
 
 
 def _ticks_to_seconds(ticks: int) -> int:
     return ticks // TICKS_PER_SECOND
+
+
+def _movement_and_damage(player: Player) -> dict[str, int]:
+    return {
+        "distance_walked_m": player.distance_walked_cm // CM_PER_METER,
+        "damage_dealt": player.damage_dealt // DAMAGE_PER_HEALTH_POINT,
+        "damage_taken": player.damage_taken // DAMAGE_PER_HEALTH_POINT,
+    }
 
 
 def _get_player(db: Session, player_uuid: uuid.UUID) -> Player:
@@ -97,6 +113,7 @@ def list_players(
             playtime_seconds=_ticks_to_seconds(p.playtime_ticks),
             deaths=p.deaths,
             player_kill_count=p.player_kill_count,
+            **_movement_and_damage(p),
         )
         for p in players
     ]
@@ -156,6 +173,7 @@ def get_profile(db: Session, player_uuid: uuid.UUID, *, top: int, now: datetime,
         playtime_seconds=_ticks_to_seconds(player.playtime_ticks),
         deaths=player.deaths,
         player_kill_count=player.player_kill_count,
+        **_movement_and_damage(player),
         tracked_player_kill_count=tracked,
         untracked_player_kill_count=max(0, player.player_kill_count - tracked),
         top_blocks_mined=_top_blocks(db, player_uuid, BlockStatistic.mined_count, top),
@@ -189,6 +207,8 @@ def get_statistics(db: Session, player_uuid: uuid.UUID) -> PlayerStatistics:
         playtime_seconds=_ticks_to_seconds(player.playtime_ticks),
         deaths=player.deaths,
         player_kill_count=player.player_kill_count,
+        distance_walked_cm=player.distance_walked_cm,
+        **_movement_and_damage(player),
         blocks=[
             BlockStatisticOut(
                 block=b.block_id,
@@ -271,6 +291,12 @@ def _leaderboard_value_query(metric: LeaderboardMetric) -> Select:
             return select(Player.uuid, Player.name, Player.deaths.label("value"))
         case "player_kills":
             return select(Player.uuid, Player.name, Player.player_kill_count.label("value"))
+        case "distance_walked":
+            return select(Player.uuid, Player.name, (Player.distance_walked_cm // CM_PER_METER).label("value"))
+        case "damage_dealt":
+            return select(Player.uuid, Player.name, (Player.damage_dealt // DAMAGE_PER_HEALTH_POINT).label("value"))
+        case "damage_taken":
+            return select(Player.uuid, Player.name, (Player.damage_taken // DAMAGE_PER_HEALTH_POINT).label("value"))
         case "blocks_mined" | "blocks_placed":
             column = BlockStatistic.mined_count if metric == "blocks_mined" else BlockStatistic.placed_count
             return (

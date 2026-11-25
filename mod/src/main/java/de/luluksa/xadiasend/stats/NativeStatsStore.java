@@ -22,6 +22,11 @@ public final class NativeStatsStore {
 	public static final String PLAY_TIME = "minecraft:play_time";
 	public static final String DEATHS = "minecraft:deaths";
 	public static final String PLAYER_KILLS = "minecraft:player_kills";
+	/** Centimetres walked (without sprinting, swimming, flying, ...). */
+	public static final String WALK_ONE_CM = "minecraft:walk_one_cm";
+	/** Damage in tenths of health points. */
+	public static final String DAMAGE_DEALT = "minecraft:damage_dealt";
+	public static final String DAMAGE_TAKEN = "minecraft:damage_taken";
 
 	private final Map<String, Long> mined = new HashMap<>();
 	private final Map<String, Long> killed = new HashMap<>();
@@ -96,6 +101,9 @@ public final class NativeStatsStore {
 				custom(PLAY_TIME),
 				custom(DEATHS),
 				custom(PLAYER_KILLS),
+				custom(WALK_ONE_CM),
+				custom(DAMAGE_DEALT),
+				custom(DAMAGE_TAKEN),
 				withoutZeros(mined),
 				withoutZeros(placed),
 				withoutZeros(killed)));

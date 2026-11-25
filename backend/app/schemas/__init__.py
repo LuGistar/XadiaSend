@@ -76,6 +76,10 @@ class StatisticsSyncRequest(PlayerWrite):
     playtime_ticks: Counter
     deaths: Counter
     player_kills: Counter
+    # Optional for older mod versions; omitted values keep the stored ones.
+    distance_walked_cm: Counter | None = None
+    damage_dealt: Counter | None = Field(None, description="Tenths of health points (native unit)")
+    damage_taken: Counter | None = Field(None, description="Tenths of health points (native unit)")
     blocks_mined: CounterMap = Field(default_factory=dict)
     blocks_placed_estimated: CounterMap = Field(default_factory=dict)
     mobs_killed: CounterMap = Field(default_factory=dict)
@@ -129,6 +133,9 @@ class PlayerSummary(BaseModel):
     playtime_seconds: int
     deaths: int
     player_kill_count: int
+    distance_walked_m: int
+    damage_dealt: int = Field(description="Health points (2 HP = 1 heart)")
+    damage_taken: int = Field(description="Health points (2 HP = 1 heart)")
 
 
 class BlockCount(BaseModel):
@@ -157,6 +164,9 @@ class PlayerProfile(BaseModel):
     playtime_seconds: int
     deaths: int
     player_kill_count: int
+    distance_walked_m: int
+    damage_dealt: int = Field(description="Health points (2 HP = 1 heart)")
+    damage_taken: int = Field(description="Health points (2 HP = 1 heart)")
     tracked_player_kill_count: int
     untracked_player_kill_count: int
     top_blocks_mined: list[BlockCount]
@@ -181,6 +191,10 @@ class PlayerStatistics(BaseModel):
     playtime_seconds: int
     deaths: int
     player_kill_count: int
+    distance_walked_cm: int
+    distance_walked_m: int
+    damage_dealt: int = Field(description="Health points (2 HP = 1 heart)")
+    damage_taken: int = Field(description="Health points (2 HP = 1 heart)")
     blocks: list[BlockStatisticOut]
     mobs: list[MobCount]
 
@@ -207,7 +221,17 @@ class SessionOut(BaseModel):
     online: bool
 
 
-LeaderboardMetric = Literal["playtime", "deaths", "player_kills", "blocks_mined", "blocks_placed", "mob_kills"]
+LeaderboardMetric = Literal[
+    "playtime",
+    "deaths",
+    "player_kills",
+    "blocks_mined",
+    "blocks_placed",
+    "mob_kills",
+    "distance_walked",
+    "damage_dealt",
+    "damage_taken",
+]
 
 
 class LeaderboardEntry(BaseModel):

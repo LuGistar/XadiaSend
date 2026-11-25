@@ -53,6 +53,12 @@ def sync_statistics(db: Session, request: StatisticsSyncRequest, now: datetime) 
     player.playtime_ticks = request.playtime_ticks
     player.deaths = request.deaths
     player.player_kill_count = request.player_kills
+    if request.distance_walked_cm is not None:
+        player.distance_walked_cm = request.distance_walked_cm
+    if request.damage_dealt is not None:
+        player.damage_dealt = request.damage_dealt
+    if request.damage_taken is not None:
+        player.damage_taken = request.damage_taken
     player.statistics_captured_at = captured_at
     player.last_statistics_sync = now
 
