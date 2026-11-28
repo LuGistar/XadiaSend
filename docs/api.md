@@ -57,11 +57,19 @@ Per-player tokens keep working alongside it.
 Requires a bearer token (per-player or shared). Lets the mod pick up server-side settings at startup.
 
 ```json
-{ "server_address": "play.example.com" }
+{
+  "server_address": "play.example.com",
+  "pause_menu_link": { "url": "https://stats.example.com/", "label": "Statistiken ansehen" }
+}
 ```
 
 `server_address` is the Minecraft server the mod should track (`host[:port]`, as entered in the server
 list), or `null` if the backend has none configured (`MINECRAFT_SERVER_ADDRESS`).
+
+`pause_menu_link` is a link the mod shows at the bottom of the pause menu (Esc) and opens in the browser
+when clicked, or `null` if `PAUSE_MENU_LINK_URL` is empty. `url` is always `http`/`https`; `label` comes
+from `PAUSE_MENU_LINK_LABEL` and falls back to the URL. Clients must treat a missing key as `null`
+(older backends).
 
 ---
 

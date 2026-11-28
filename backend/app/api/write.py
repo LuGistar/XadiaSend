@@ -8,6 +8,7 @@ from app.schemas import (
     ErrorResponse,
     KillEventsRequest,
     KillEventsResponse,
+    MenuLink,
     PlacementBatchResponse,
     SessionEndRequest,
     SessionHeartbeatRequest,
@@ -32,7 +33,11 @@ router = APIRouter(prefix="/api/v1", tags=["write (mod)"], responses=_AUTH_ERROR
 def client_config(token: CurrentToken, db: DbSession, settings: AppSettings):
     # Authentication may have bumped last_used_at; persist it like the write endpoints do.
     db.commit()
-    return ClientConfigResponse(server_address=settings.minecraft_server_address or None)
+    link = settings.pause_menu_link
+    return ClientConfigResponse(
+        server_address=settings.minecraft_server_address or None,
+        pause_menu_link=MenuLink(url=link[0], label=link[1]) if link else None,
+    )
 
 
 @router.post("/session/start", response_model=SessionResponse, summary="Register a game session")

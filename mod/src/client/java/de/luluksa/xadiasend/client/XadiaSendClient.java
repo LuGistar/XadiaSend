@@ -4,6 +4,7 @@ import de.luluksa.xadiasend.config.ConfigLoader;
 import de.luluksa.xadiasend.config.ServerAddress;
 import de.luluksa.xadiasend.config.ValidatedConfig;
 import de.luluksa.xadiasend.net.ClientConfigFetcher;
+import de.luluksa.xadiasend.net.ClientSettings;
 import de.luluksa.xadiasend.net.HttpBackendTransport;
 import de.luluksa.xadiasend.net.OutboundQueue;
 import de.luluksa.xadiasend.net.QueueItem;
@@ -72,7 +73,6 @@ public final class XadiaSendClient implements ClientModInitializer {
 				.orElse("unknown");
 		Path dataDir = loader.getGameDir().resolve(MOD_ID);
 		Path queueFile = dataDir.resolve("pending-queue.json");
-		Path serverCacheFile = dataDir.resolve("server-address.txt");
 		OutboundQueue queue = new OutboundQueue(queueFile, OutboundQueue.DEFAULT_CAPACITY);
 		int restored = queue.load();
 		if (restored > 0) {
@@ -101,25 +101,28 @@ public final class XadiaSendClient implements ClientModInitializer {
 			}
 		};
 		SessionManager sessions = new SessionManager(outbox, config.heartbeatInterval(), config.syncInterval());
+		ClientSettings cached = ClientConfigFetcher.readCache(dataDir);
 		Optional<ServerAddress> cachedServer = config.serverAddress().isPresent()
 				? Optional.empty()
-				: ClientConfigFetcher.readCache(serverCacheFile);
+				: cached.serverAddress();
 		cachedServer.ifPresent(a -> LOG.info("[XadiaSend] Using cached server address {} until the backend answers", a));
 		ClientTracker created = new ClientTracker(config, sessions, Clock.systemUTC(),
 				config.serverAddress().or(() -> cachedServer).orElse(null));
 		tracker = created;
+		PauseMenuLink.set(cached.pauseMenuLink());
+		PauseMenuLink.register();
 		worker.start();
-		if (config.serverAddress().isEmpty()) {
-			ClientConfigFetcher.start(transport, serverCacheFile, address -> {
-				// Hand the immutable value over to the client thread (the instance exists once the game runs).
-				Minecraft mc = Minecraft.getInstance();
-				if (mc != null) {
-					mc.execute(() -> created.announceServerAddress(address));
-				} else {
-					created.announceServerAddress(address);
-				}
-			});
-		}
+		// Always ask the backend: besides the server address it provides the pause menu link.
+		ClientConfigFetcher.start(transport, dataDir, settings -> {
+			// Hand the immutable value over to the client thread (the instance exists once the game runs).
+			Runnable apply = () -> applySettings(created, config, settings);
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null) {
+				mc.execute(apply);
+			} else {
+				apply.run();
+			}
+		});
 
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> onClientThread(mc, () -> created.onJoin(mc)));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> onClientThread(mc, created::onDisconnect));
@@ -127,6 +130,16 @@ public final class XadiaSendClient implements ClientModInitializer {
 		ClientReceiveMessageEvents.GAME.register((message, overlay) ->
 				created.onGameMessage(Minecraft.getInstance(), message, overlay));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> shutdown(created, transport, config));
+	}
+
+	private static void applySettings(ClientTracker created, ValidatedConfig config, ClientSettings settings) {
+		PauseMenuLink.set(settings.pauseMenuLink());
+		if (config.serverAddress().isPresent()) {
+			return;
+		}
+		settings.serverAddress().ifPresentOrElse(created::announceServerAddress, () -> LOG.warn(
+				"[XadiaSend] Backend has no MINECRAFT_SERVER_ADDRESS configured; set \"serverAddress\" in config/{} or ask the admin",
+				ConfigLoader.FILE_NAME));
 	}
 
 	private static void onClientThread(Minecraft mc, Runnable action) {

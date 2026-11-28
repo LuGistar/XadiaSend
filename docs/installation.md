@@ -60,6 +60,14 @@ SHARED_API_TOKEN=<openssl rand -hex 32>          # mindestens 24 Zeichen
 MINECRAFT_SERVER_ADDRESS=play.example.com        # wird der Mod beim Start mitgeteilt
 ```
 
+Optional zeigt der Mod im Pause-Menü (Esc) ganz unten einen Link an, der beim Anklicken den Browser öffnet.
+URL und Beschriftung kommen ebenfalls aus der `.env` des Backends:
+
+```env
+PAUSE_MENU_LINK_URL=https://stats.example.com/   # nur http(s); leer = kein Link
+PAUSE_MENU_LINK_LABEL=Statistiken ansehen         # leer = die URL wird angezeigt
+```
+
 Danach `docker compose up -d`. Token wechseln: neuen Wert setzen, Backend neu starten, Mod neu bauen und
 verteilen.
 

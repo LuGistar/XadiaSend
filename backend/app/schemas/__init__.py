@@ -274,8 +274,14 @@ class StatusResponse(BaseModel):
     online_players: list[OnlinePlayer]
 
 
+class MenuLink(BaseModel):
+    url: str = Field(description="http(s) URL opened in the browser")
+    label: str = Field(description="Text shown in the pause menu")
+
+
 class ClientConfigResponse(BaseModel):
     server_address: str | None = Field(description="Minecraft server the mod tracks (host[:port]), or null")
+    pause_menu_link: MenuLink | None = Field(description="Link shown at the bottom of the pause menu, or null")
 
 
 class HealthResponse(BaseModel):

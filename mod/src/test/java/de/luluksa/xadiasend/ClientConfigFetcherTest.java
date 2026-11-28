@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.luluksa.xadiasend.config.MenuLink;
 import de.luluksa.xadiasend.config.ServerAddress;
 import de.luluksa.xadiasend.net.BackendTransport;
 import de.luluksa.xadiasend.net.ClientConfigFetcher;
 import de.luluksa.xadiasend.net.ClientConfigFetcher.Result;
+import de.luluksa.xadiasend.net.ClientSettings;
 import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -33,18 +37,30 @@ class ClientConfigFetcherTest {
 		};
 	}
 
-	@Test
-	void announcedAddressIsParsed() throws InterruptedException {
-		Result result = ClientConfigFetcher.fetchOnce(answering(200, "{\"server_address\": \"Play.Example.org:25566\"}"));
-		assertEquals(new Result.Found(new ServerAddress("play.example.org", 25566)), result);
+	private static ClientSettings loaded(String body) throws InterruptedException {
+		return assertInstanceOf(Result.Loaded.class, ClientConfigFetcher.fetchOnce(answering(200, body))).settings();
 	}
 
 	@Test
-	void missingOrInvalidAddressMeansNotConfigured() throws InterruptedException {
-		assertInstanceOf(Result.NotConfigured.class,
-				ClientConfigFetcher.fetchOnce(answering(200, "{\"server_address\": null}")));
-		assertInstanceOf(Result.NotConfigured.class,
-				ClientConfigFetcher.fetchOnce(answering(200, "{\"server_address\": \"host:99999\"}")));
+	void announcedSettingsAreParsed() throws InterruptedException {
+		ClientSettings settings = loaded("{\"server_address\": \"Play.Example.org:25566\", "
+				+ "\"pause_menu_link\": {\"url\": \"https://stats.example.org/\", \"label\": \"Statistiken\"}}");
+		assertEquals(Optional.of(new ServerAddress("play.example.org", 25566)), settings.serverAddress());
+		assertEquals(Optional.of(new MenuLink("Statistiken", URI.create("https://stats.example.org/"))),
+				settings.pauseMenuLink());
+	}
+
+	@Test
+	void missingOrInvalidValuesAreEmpty() throws InterruptedException {
+		// Older backends send no pause_menu_link at all.
+		assertEquals(ClientSettings.NONE, loaded("{\"server_address\": null}"));
+		assertEquals(ClientSettings.NONE, loaded("{\"server_address\": null, \"pause_menu_link\": null}"));
+		assertEquals(ClientSettings.NONE, loaded("{\"server_address\": \"host:99999\", "
+				+ "\"pause_menu_link\": {\"url\": \"javascript:alert(1)\", \"label\": \"x\"}}"));
+		// A link without an address still counts.
+		ClientSettings linkOnly = loaded("{\"server_address\": null, \"pause_menu_link\": {\"url\": \"http://a.de\"}}");
+		assertEquals(Optional.empty(), linkOnly.serverAddress());
+		assertEquals("http://a.de", linkOnly.pauseMenuLink().orElseThrow().label());
 	}
 
 	@Test
@@ -74,17 +90,27 @@ class ClientConfigFetcherTest {
 	}
 
 	@Test
-	void announcedAddressIsCachedForTheNextStart(@TempDir Path dir) throws Exception {
-		Path cache = dir.resolve("xadiasend").resolve("server-address.txt");
-		assertEquals(Optional.empty(), ClientConfigFetcher.readCache(cache));
+	void announcedSettingsAreCachedForTheNextStart(@TempDir Path dir) throws Exception {
+		Path dataDir = dir.resolve("xadiasend");
+		assertEquals(ClientSettings.NONE, ClientConfigFetcher.readCache(dataDir));
 
-		ServerAddress[] received = new ServerAddress[1];
-		Thread thread = ClientConfigFetcher.start(answering(200, "{\"server_address\": \"[::1]:25570\"}"), cache,
-				a -> received[0] = a);
+		ClientSettings[] received = new ClientSettings[1];
+		Thread thread = ClientConfigFetcher.start(answering(200, "{\"server_address\": \"[::1]:25570\", "
+				+ "\"pause_menu_link\": {\"url\": \"https://a.de/x?y=1\", \"label\": \"Seite\"}}"), dataDir,
+				s -> received[0] = s);
 		thread.join(5000);
 		assertFalse(thread.isAlive());
-		assertEquals(new ServerAddress("::1", 25570), received[0]);
-		assertTrue(Files.exists(cache));
-		assertEquals(Optional.of(new ServerAddress("::1", 25570)), ClientConfigFetcher.readCache(cache));
+		ClientSettings expected = new ClientSettings(Optional.of(new ServerAddress("::1", 25570)),
+				Optional.of(new MenuLink("Seite", URI.create("https://a.de/x?y=1"))));
+		assertEquals(expected, received[0]);
+		assertTrue(Files.exists(dataDir.resolve(ClientConfigFetcher.CACHE_FILE)));
+		assertEquals(expected, ClientConfigFetcher.readCache(dataDir));
+	}
+
+	@Test
+	void legacyServerAddressCacheIsStillRead(@TempDir Path dir) throws Exception {
+		Files.writeString(dir.resolve("server-address.txt"), "play.example.org:25570", StandardCharsets.UTF_8);
+		assertEquals(new ClientSettings(Optional.of(new ServerAddress("play.example.org", 25570)), Optional.empty()),
+				ClientConfigFetcher.readCache(dir));
 	}
 }

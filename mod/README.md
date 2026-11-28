@@ -58,10 +58,13 @@ Ergebnis: `build/libs/xadiasend-1.0.0.jar` (die `-sources.jar` wird nicht benöt
 
 Ungültige Werte bringen Minecraft nicht zum Absturz: Die Mod deaktiviert sich und schreibt die Gründe ins Log
 (`[XadiaSend] Tracking is DISABLED`). Nicht gesendete Daten liegen in `.minecraft/xadiasend/pending-queue.json`
-und werden nach dem nächsten Start übertragen. Die zuletzt vom Backend gemeldete Serveradresse wird in
-`.minecraft/xadiasend/server-address.txt` gemerkt, damit das Tracking auch startet, wenn das Backend beim
-Spielstart kurz nicht erreichbar ist. Erreicht die Mod das Backend erst während einer laufenden Verbindung,
-gilt die Adresse ab der nächsten Verbindung.
+und werden nach dem nächsten Start übertragen. Die zuletzt vom Backend gemeldeten Einstellungen (Serveradresse,
+Pause-Menü-Link) werden in `.minecraft/xadiasend/client-config.json` gemerkt, damit das Tracking auch startet,
+wenn das Backend beim Spielstart kurz nicht erreichbar ist. Erreicht die Mod das Backend erst während einer
+laufenden Verbindung, gilt die Adresse ab der nächsten Verbindung.
+
+Hat das Backend `PAUSE_MENU_LINK_URL` (und optional `PAUSE_MENU_LINK_LABEL`) gesetzt, zeigt die Mod im
+Pause-Menü (Esc) ganz unten am Rand einen Link; ein Klick öffnet ihn im Browser.
 
 ## Aufbau
 

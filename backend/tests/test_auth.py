@@ -87,7 +87,12 @@ SHARED = "shared-friends-token-0123456789abcdef"
 @pytest.fixture
 def shared_settings() -> Iterator[Settings]:
     settings = get_settings().model_copy(
-        update={"shared_api_token": SHARED, "minecraft_server_address": "play.example.com:25566"}
+        update={
+            "shared_api_token": SHARED,
+            "minecraft_server_address": "play.example.com:25566",
+            "pause_menu_link_url": "https://stats.example.com/",
+            "pause_menu_link_label": "Statistiken ansehen",
+        }
     )
     app.dependency_overrides[get_settings] = lambda: settings
     yield settings
@@ -97,7 +102,14 @@ def shared_settings() -> Iterator[Settings]:
 @pytest.fixture
 def plain_settings() -> Iterator[Settings]:
     """Settings without shared token and server address, independent of the developer's environment."""
-    settings = get_settings().model_copy(update={"shared_api_token": "", "minecraft_server_address": ""})
+    settings = get_settings().model_copy(
+        update={
+            "shared_api_token": "",
+            "minecraft_server_address": "",
+            "pause_menu_link_url": "",
+            "pause_menu_link_label": "",
+        }
+    )
     app.dependency_overrides[get_settings] = lambda: settings
     yield settings
     app.dependency_overrides.pop(get_settings, None)
@@ -140,7 +152,10 @@ def test_shared_token_disabled_when_unset(client: TestClient, clock: Clock, plai
 def test_client_config_returns_server_address(client: TestClient, shared_settings: Settings) -> None:
     response = client.get("/api/v1/client/config", headers={"Authorization": f"Bearer {SHARED}"})
     assert response.status_code == 200, response.text
-    assert response.json() == {"server_address": "play.example.com:25566"}
+    assert response.json() == {
+        "server_address": "play.example.com:25566",
+        "pause_menu_link": {"url": "https://stats.example.com/", "label": "Statistiken ansehen"},
+    }
 
 
 def test_client_config_without_address_and_auth(
@@ -148,10 +163,22 @@ def test_client_config_without_address_and_auth(
 ) -> None:
     response = client.get("/api/v1/client/config", headers=alice.headers)
     assert response.status_code == 200
-    assert response.json() == {"server_address": None}
+    assert response.json() == {"server_address": None, "pause_menu_link": None}
     assert client.get("/api/v1/client/config").status_code == 401
 
 
 def test_short_shared_token_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(DATABASE_URL="postgresql+psycopg://x@y/z", SHARED_API_TOKEN="short")
+
+
+def test_pause_menu_link_label_defaults_to_url() -> None:
+    settings = Settings(DATABASE_URL="postgresql+psycopg://x@y/z", PAUSE_MENU_LINK_URL=" https://example.com/x ")
+    assert settings.pause_menu_link == ("https://example.com/x", "https://example.com/x")
+    assert Settings(DATABASE_URL="postgresql+psycopg://x@y/z", PAUSE_MENU_LINK_URL="").pause_menu_link is None
+
+
+@pytest.mark.parametrize("url", ["javascript:alert(1)", "file:///etc/passwd", "example.com", "https://a b.de"])
+def test_pause_menu_link_must_be_web_url(url: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(DATABASE_URL="postgresql+psycopg://x@y/z", PAUSE_MENU_LINK_URL=url)
