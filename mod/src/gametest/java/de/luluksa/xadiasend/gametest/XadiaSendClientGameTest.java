@@ -8,7 +8,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import org.slf4j.Logger;
@@ -38,6 +41,8 @@ public final class XadiaSendClientGameTest implements FabricClientGameTest {
 			context.waitFor(mc -> XadiaSendClient.tracker().flatMap(ClientTracker::activeSessionId).isPresent(), 200);
 			context.waitFor(mc -> XadiaSendClient.tracker().map(ClientTracker::hasCompleteStatistics).orElse(false), 400);
 			LOG.info("Session active and full statistics received");
+
+			checkPauseMenuLink(context);
 
 			// --- place and mine a block --------------------------------------------------------------
 			server.runCommand("gamemode survival " + PLAYER);
@@ -104,5 +109,27 @@ public final class XadiaSendClientGameTest implements FabricClientGameTest {
 			throw new AssertionError("Session must end on disconnect");
 		}
 		LOG.info("XadiaSend client game test finished");
+	}
+
+	/**
+	 * Opens the pause menu and takes a screenshot. With XADIASEND_GAMETEST_LINK_LABEL set (the backend's
+	 * PAUSE_MENU_LINK_LABEL) the link must be shown at the bottom edge.
+	 */
+	private static void checkPauseMenuLink(ClientGameTestContext context) {
+		String expected = System.getenv("XADIASEND_GAMETEST_LINK_LABEL");
+		context.setScreen(() -> new PauseScreen(true));
+		context.waitTicks(5);
+		context.takeScreenshot("xadiasend-pause-menu");
+		if (expected != null && !expected.isBlank()) {
+			boolean shown = context.computeOnClient(mc -> Screens.getWidgets(mc.gui.screen()).stream()
+					.anyMatch(w -> w instanceof PlainTextButton && w.getMessage().getString().equals(expected)
+							&& w.getY() + w.getHeight() <= mc.gui.screen().height && w.getY() > mc.gui.screen().height - 20));
+			if (!shown) {
+				throw new AssertionError("Pause menu link '" + expected + "' is not shown at the bottom edge");
+			}
+			LOG.info("Pause menu link '{}' is shown", expected);
+		}
+		context.setScreen(() -> null);
+		context.waitTicks(2);
 	}
 }
