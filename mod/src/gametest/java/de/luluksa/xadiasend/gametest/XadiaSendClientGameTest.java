@@ -4,6 +4,7 @@ import de.luluksa.xadiasend.client.ClientTracker;
 import de.luluksa.xadiasend.client.XadiaSendClient;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
@@ -12,6 +13,8 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import org.slf4j.Logger;
@@ -116,18 +119,25 @@ public final class XadiaSendClientGameTest implements FabricClientGameTest {
 	 * PAUSE_MENU_LINK_LABEL) the link must be shown at the bottom edge.
 	 */
 	private static void checkPauseMenuLink(ClientGameTestContext context) {
+		checkPauseMenuLink(context, () -> new PauseScreen(true), "xadiasend-pause-menu");
+		// Clients like Dawn replace the pause menu with their own screen titled "menu.game".
+		checkPauseMenuLink(context, () -> new Screen(Component.translatable("menu.game")) {
+		}, "xadiasend-replaced-pause-menu");
+	}
+
+	private static void checkPauseMenuLink(ClientGameTestContext context, Supplier<Screen> screen, String shot) {
 		String expected = System.getenv("XADIASEND_GAMETEST_LINK_LABEL");
-		context.setScreen(() -> new PauseScreen(true));
+		context.setScreen(screen);
 		context.waitTicks(5);
-		context.takeScreenshot("xadiasend-pause-menu");
+		context.takeScreenshot(shot);
 		if (expected != null && !expected.isBlank()) {
 			boolean shown = context.computeOnClient(mc -> Screens.getWidgets(mc.gui.screen()).stream()
 					.anyMatch(w -> w instanceof PlainTextButton && w.getMessage().getString().equals(expected)
 							&& w.getY() + w.getHeight() <= mc.gui.screen().height && w.getY() > mc.gui.screen().height - 20));
 			if (!shown) {
-				throw new AssertionError("Pause menu link '" + expected + "' is not shown at the bottom edge");
+				throw new AssertionError("Pause menu link '" + expected + "' is not shown at the bottom edge (" + shot + ")");
 			}
-			LOG.info("Pause menu link '{}' is shown", expected);
+			LOG.info("Pause menu link '{}' is shown ({})", expected, shot);
 		}
 		context.setScreen(() -> null);
 		context.waitTicks(2);

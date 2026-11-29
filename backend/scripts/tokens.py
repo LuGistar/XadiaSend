@@ -19,7 +19,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database import get_session_factory
+from app.database import get_token_session_factory
 from app.models import ApiToken, Player
 from app.services.auth import generate_token, hash_token, token_display_prefix
 from app.services.players import upsert_player
@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--id", required=True, type=int, help="Token id from 'list'")
 
     args = parser.parse_args(argv)
-    with get_session_factory()() as db:
+    with get_token_session_factory()() as db:
         if args.command == "create":
             name = args.name.strip()
             if not 1 <= len(name) <= 64:

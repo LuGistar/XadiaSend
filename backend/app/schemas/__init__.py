@@ -47,6 +47,7 @@ class ErrorResponse(BaseModel):
 class PlayerWrite(StrictModel):
     player_uuid: UUID
     player_name: PlayerName
+    server_address: Annotated[str, StringConstraints(max_length=512)] | None = None
 
 
 class SessionStartRequest(PlayerWrite):

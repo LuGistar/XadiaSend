@@ -57,7 +57,7 @@ In `.env`:
 
 ```env
 SHARED_API_TOKEN=<openssl rand -hex 32>          # mindestens 24 Zeichen
-MINECRAFT_SERVER_ADDRESS=play.example.com        # wird der Mod beim Start mitgeteilt
+MINECRAFT_SERVER_ADDRESS=play.example.com        # wählt den Statistikbestand und wird der Mod beim Start mitgeteilt
 ```
 
 Optional zeigt der Mod im Pause-Menü (Esc) ganz unten einen Link an, der beim Anklicken den Browser öffnet.
@@ -70,6 +70,16 @@ PAUSE_MENU_LINK_LABEL=Statistiken ansehen         # leer = die URL wird angezeig
 
 Danach `docker compose up -d`. Token wechseln: neuen Wert setzen, Backend neu starten, Mod neu bauen und
 verteilen.
+
+### Minecraft-Server wechseln
+
+Setze `MINECRAFT_SERVER_ADDRESS` in der `.env` des Backends, das die Website verwendet,
+und starte `docker compose up -d --build`. Die API zeigt Spieler, Online-Status und Ranglisten
+für diese Adresse. Beim ersten Wechsel ist der Bestand leer, bis die Spieler mit der
+aktuellen Mod auf dem eingestellten Minecraft-Server spielen. Bisherige Daten ohne
+Serverzuordnung bleiben in der Datenbank erhalten. Persönliche Tokens und der gemeinsame Token
+gelten weiterhin. Starte Minecraft mit der aktualisierten Mod neu und leere gegebenenfalls
+`serverAddress` in `config/xadiasend.json`, damit die Mod die Adresse vom Backend übernimmt.
 
 ## 3. Mod bauen und installieren
 

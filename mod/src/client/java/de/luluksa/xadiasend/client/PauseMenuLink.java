@@ -8,15 +8,21 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Shows the backend-provided link at the bottom edge of the pause menu; a click opens it in the browser. */
+/**
+ * Shows the backend-provided link at the bottom edge of the pause menu; a click opens it in the browser.
+ * Uses Fabric's screen events instead of a mixin so that replaced pause screens (Dawn Client) work too.
+ */
 final class PauseMenuLink {
 	private static final Logger LOG = LoggerFactory.getLogger("XadiaSend");
 	private static final int BOTTOM_MARGIN = 4;
 	private static final int SIDE_MARGIN = 8;
+	private static final String PAUSE_TITLE_KEY = "menu.game";
 
 	/** Set from the client thread (or before the game runs), read when the pause menu is built. */
 	private static volatile Optional<MenuLink> link = Optional.empty();
@@ -32,8 +38,8 @@ final class PauseMenuLink {
 	static void register() {
 		ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
 			try {
-				if (screen instanceof PauseScreen pause && pause.showsPauseMenu()) {
-					link.ifPresent(l -> addButton(pause, l, width, height));
+				if (isPauseMenu(screen)) {
+					link.ifPresent(l -> addButton(screen, l, width, height));
 				}
 			} catch (RuntimeException e) {
 				LOG.warn("[XadiaSend] Could not add the pause menu link", e);
@@ -41,7 +47,19 @@ final class PauseMenuLink {
 		});
 	}
 
-	private static void addButton(PauseScreen screen, MenuLink link, int width, int height) {
+	/**
+	 * The vanilla pause menu, or a client's replacement for it (e.g. Dawn's native pause screen), recognised by
+	 * the title "menu.game" that both use. F3+Esc ("menu.paused", no menu) is excluded.
+	 */
+	static boolean isPauseMenu(Screen screen) {
+		if (screen instanceof PauseScreen pause) {
+			return pause.showsPauseMenu();
+		}
+		Component title = screen.getTitle();
+		return title != null && title.getContents() instanceof TranslatableContents t && PAUSE_TITLE_KEY.equals(t.getKey());
+	}
+
+	private static void addButton(Screen screen, MenuLink link, int width, int height) {
 		Font font = Screens.getFont(screen);
 		String label = link.label();
 		int maxWidth = Math.max(20, width - 2 * SIDE_MARGIN);

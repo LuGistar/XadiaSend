@@ -7,11 +7,28 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
+from app.server_address import statistics_schema
 
 
 @lru_cache
 def get_engine() -> Engine:
-    return create_engine(get_settings().database_url, pool_pre_ping=True, pool_size=5, max_overflow=10)
+    settings = get_settings()
+    address = settings.minecraft_server_address
+    schema = statistics_schema(address) if address else "public"
+    return create_engine(
+        settings.database_url,
+        connect_args={"options": f"-csearch_path={schema}"},
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+    )
+
+
+@lru_cache
+def get_token_session_factory() -> sessionmaker[Session]:
+    """Token management uses the original database schema for all Minecraft servers."""
+    engine = create_engine(get_settings().database_url, connect_args={"options": "-csearch_path=public"})
+    return sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
 
 
 @lru_cache

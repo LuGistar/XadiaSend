@@ -54,7 +54,7 @@ public final class ClientTracker {
 
 	/** True while connected (since the login packet) to the configured server. */
 	private boolean trackedConnection;
-	private boolean startPending;
+	private ServerAddress pendingServerAddress;
 
 	ClientTracker(ValidatedConfig config, SessionManager sessions, Clock clock, ServerAddress initialServerAddress) {
 		this.config = config;
@@ -74,17 +74,17 @@ public final class ClientTracker {
 		}
 	}
 
-	/** Decides whether the current connection is the configured server. */
-	private boolean isTrackedServer(Minecraft mc) {
+	/** Returns the configured address if it matches the current connection. */
+	private ServerAddress trackedServer(Minecraft mc) {
 		if (mc.getSingleplayerServer() != null || mc.isLocalServer()) {
-			return false;
+			return null;
 		}
 		ServerData server = mc.getCurrentServer();
 		if (server == null || server.isLan() || server.isRealm()) {
-			return false;
+			return null;
 		}
 		ServerAddress tracked = serverAddress;
-		return tracked != null && tracked.matches(server.ip);
+		return tracked != null && tracked.matches(server.ip) ? tracked : null;
 	}
 
 	// ------------------------------------------------------------------ read-only state (diagnostics, game tests)
@@ -104,7 +104,7 @@ public final class ClientTracker {
 	/** {@code ClientboundLoginPacket} handled: the server is about to send a fresh full statistics dump. */
 	public void onLoginPacket(Minecraft mc) {
 		stats.reset();
-		boolean tracked = isTrackedServer(mc);
+		boolean tracked = trackedServer(mc) != null;
 		if (tracked != trackedConnection) {
 			debug("Connection is {}the configured server", tracked ? "" : "not ");
 		}
@@ -113,7 +113,8 @@ public final class ClientTracker {
 
 	/** Play phase entered (Fabric JOIN event). */
 	public void onJoin(Minecraft mc) {
-		trackedConnection = isTrackedServer(mc);
+		pendingServerAddress = trackedServer(mc);
+		trackedConnection = pendingServerAddress != null;
 		if (!trackedConnection) {
 			ServerData server = mc.getCurrentServer();
 			LOG.info("[XadiaSend] Not tracking this connection ({}); configured server is {}",
@@ -124,17 +125,16 @@ public final class ClientTracker {
 			}
 			return;
 		}
-		startPending = true;
 		tryStartSession(mc);
 	}
 
 	private void tryStartSession(Minecraft mc) {
 		LocalPlayer player = mc.player;
-		if (!startPending || player == null) {
+		if (pendingServerAddress == null || player == null) {
 			return;
 		}
-		startPending = false;
-		sessions.start(player.getUUID(), player.getGameProfile().name(), clock.instant());
+		sessions.start(player.getUUID(), player.getGameProfile().name(), clock.instant(), pendingServerAddress);
+		pendingServerAddress = null;
 	}
 
 	/** Connection closed (Fabric DISCONNECT event or client shutdown). */
@@ -143,7 +143,7 @@ public final class ClientTracker {
 			endSession();
 		}
 		trackedConnection = false;
-		startPending = false;
+		pendingServerAddress = null;
 		stats.reset();
 	}
 

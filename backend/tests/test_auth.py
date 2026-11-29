@@ -12,10 +12,16 @@ from scripts.tokens import set_enabled
 from tests.conftest import Clock, TestPlayer
 
 
-def _start(client: TestClient, player: TestPlayer, clock: Clock, headers: dict[str, str] | None = None):
+def _start(
+    client: TestClient,
+    player: TestPlayer,
+    clock: Clock,
+    headers: dict[str, str] | None = None,
+    **extra: object,
+):
     return client.post(
         "/api/v1/session/start",
-        json=player.body(session_id=str(uuid.uuid4()), joined_at=clock.iso()),
+        json=player.body(session_id=str(uuid.uuid4()), joined_at=clock.iso(), **extra),
         headers=player.headers if headers is None else headers,
     )
 
@@ -123,10 +129,16 @@ def _anonymous(name: str) -> TestPlayer:
 def test_shared_token_writes_for_any_player(client: TestClient, clock: Clock, shared_settings: Settings) -> None:
     carol, dave = _anonymous("Carol"), _anonymous("Dave")
     for player in (carol, dave):
-        assert _start(client, player, clock).status_code == 200
+        assert _start(client, player, clock, server_address="PLAY.EXAMPLE.COM.:25566").status_code == 200
         response = client.post(
             "/api/v1/statistics/sync",
-            json=player.body(captured_at=clock.iso(), playtime_ticks=20, deaths=0, player_kills=0),
+            json=player.body(
+                captured_at=clock.iso(),
+                playtime_ticks=20,
+                deaths=0,
+                player_kills=0,
+                server_address="play.example.com:25566",
+            ),
             headers=player.headers,
         )
         assert response.status_code == 200, response.text
@@ -137,10 +149,23 @@ def test_shared_token_writes_for_any_player(client: TestClient, clock: Clock, sh
 def test_per_player_token_still_bound_with_shared_token_enabled(
     client: TestClient, alice: TestPlayer, bob: TestPlayer, clock: Clock, shared_settings: Settings
 ) -> None:
-    assert _start(client, alice, clock).status_code == 200
+    assert _start(client, alice, clock, server_address="play.example.com:25566").status_code == 200
     response = _start(client, bob, clock, headers=alice.headers)
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "player_mismatch"
+
+
+def test_configured_server_rejects_unassigned_and_other_server_uploads(
+    client: TestClient, clock: Clock, shared_settings: Settings
+) -> None:
+    player = _anonymous("Carol")
+    missing = _start(client, player, clock)
+    assert missing.status_code == 422
+    assert missing.json()["error"]["code"] == "invalid_server_address"
+    wrong_server = _start(client, player, clock, server_address="play.example.com")
+    assert wrong_server.status_code == 422
+    assert wrong_server.json()["error"]["code"] == "server_mismatch"
+    assert client.get("/api/v1/players").json()["total"] == 0
 
 
 def test_shared_token_disabled_when_unset(client: TestClient, clock: Clock, plain_settings: Settings) -> None:

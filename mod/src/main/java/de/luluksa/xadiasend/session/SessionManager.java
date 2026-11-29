@@ -1,6 +1,7 @@
 package de.luluksa.xadiasend.session;
 
 import com.google.gson.JsonObject;
+import de.luluksa.xadiasend.config.ServerAddress;
 import de.luluksa.xadiasend.kill.KillEvent;
 import de.luluksa.xadiasend.net.ApiPayloads;
 import de.luluksa.xadiasend.net.QueueItem;
@@ -28,7 +29,8 @@ public final class SessionManager {
 	private static final Logger LOG = LoggerFactory.getLogger("XadiaSend");
 
 	/** Snapshot of the identity of the current session. */
-	public record ActiveSession(UUID sessionId, UUID playerUuid, String playerName, Instant joinedAt) {
+	public record ActiveSession(UUID sessionId, UUID playerUuid, String playerName, Instant joinedAt,
+			ServerAddress serverAddress) {
 	}
 
 	/** Actions the Minecraft glue has to perform after {@link #tick(Instant)}. */
@@ -59,11 +61,11 @@ public final class SessionManager {
 	}
 
 	/** Starts a session; an already active session is ended first (e.g. missed disconnect). */
-	public ActiveSession start(UUID playerUuid, String playerName, Instant now) {
+	public ActiveSession start(UUID playerUuid, String playerName, Instant now, ServerAddress serverAddress) {
 		if (session != null) {
 			end(now, Optional.empty());
 		}
-		session = new ActiveSession(UUID.randomUUID(), playerUuid, playerName, now);
+		session = new ActiveSession(UUID.randomUUID(), playerUuid, playerName, now, serverAddress);
 		nextHeartbeat = now.plus(heartbeatInterval);
 		nextStatsRequest = now; // request the full statistics dump right away
 		lastSnapshotCapturedAt = null;
@@ -78,8 +80,8 @@ public final class SessionManager {
 			return TickActions.NONE;
 		}
 		if (!now.isBefore(nextHeartbeat)) {
-			outbox.heartbeat(ApiPayloads.heartbeat(session.sessionId(), session.playerUuid(), session.playerName(), now)
-					.toString());
+			JsonObject body = ApiPayloads.heartbeat(session.sessionId(), session.playerUuid(), session.playerName(), now);
+			outbox.heartbeat(uploadBody(body));
 			nextHeartbeat = now.plus(heartbeatInterval);
 		}
 		boolean requestStats = false;
@@ -111,7 +113,7 @@ public final class SessionManager {
 		}
 		outbox.enqueue(new QueueItem(event.eventId().toString(), QueueItem.Kind.KILL, ApiPayloads.KILL_EVENTS,
 				session.playerUuid().toString(), ApiPayloads.timestamp(event.killedAt()),
-				ApiPayloads.kill(session.playerUuid(), session.playerName(), event).toString()));
+				uploadBody(ApiPayloads.kill(session.playerUuid(), session.playerName(), event))));
 		LOG.info("[XadiaSend] Recorded PvP kill of {}", event.victimName());
 		return true;
 	}
@@ -133,6 +135,11 @@ public final class SessionManager {
 
 	private QueueItem item(QueueItem.Kind kind, String path, JsonObject body, Instant createdAt) {
 		return new QueueItem(UUID.randomUUID().toString(), kind, path, session.playerUuid().toString(),
-				ApiPayloads.timestamp(createdAt), body.toString());
+				ApiPayloads.timestamp(createdAt), uploadBody(body));
+	}
+
+	private String uploadBody(JsonObject body) {
+		body.addProperty("server_address", session.serverAddress().toString());
+		return body.toString();
 	}
 }

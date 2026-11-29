@@ -31,6 +31,7 @@ Every error response has the same shape:
 | 409 | `stale_snapshot` | Statistics snapshot older than the stored one – client must drop it |
 | 409 | `session_ended` | Heartbeat for a session that already ended – client must drop it |
 | 422 | `validation_error` | Invalid request body or parameters (`details` contains the field errors) |
+| 422 | `invalid_server_address` / `server_mismatch` | Upload has no valid Minecraft address or belongs to a different server |
 | 500 | `internal_error` | Unexpected server error |
 
 Client retry rule (implemented by the mod): `2xx` and `409` are final. Data is only dropped when the
@@ -46,6 +47,10 @@ Write endpoints require `Authorization: Bearer <token>`. A token is bound to exa
 UUID (the UUID the Minecraft client reports for the local player). Every write body contains
 `player_uuid`; it must equal the token's UUID, otherwise `403 player_mismatch`.
 Read endpoints are public.
+
+When `MINECRAFT_SERVER_ADDRESS` is configured, upload bodies also require `server_address`
+for the connection that produced the data. Public statistics use the configured address.
+Address comparisons ignore host case, trailing dots and an explicit default port (25565).
 
 Optionally the backend accepts one **shared token** (`SHARED_API_TOKEN`, disabled when empty). It is
 sent the same way but may write for any `player_uuid`; players are created on first write. It is meant

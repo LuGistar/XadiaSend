@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.server_address import normalize_server_address
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -19,7 +21,7 @@ class Settings(BaseSettings):
     log_level: str = Field("INFO", alias="LOG_LEVEL")
     # Optional token accepted for every player (closed groups, token built into the mod). Empty = disabled.
     shared_api_token: str = Field("", alias="SHARED_API_TOKEN")
-    # Minecraft server the mod tracks (host[:port]); handed to the mod via GET /api/v1/client/config.
+    # Selects the statistics and the Minecraft server the mod tracks (host[:port]).
     minecraft_server_address: str = Field("", alias="MINECRAFT_SERVER_ADDRESS")
     # Optional link shown at the bottom of the mod's pause menu (Esc). Empty URL = no link; empty label = URL.
     pause_menu_link_url: str = Field("", alias="PAUSE_MENU_LINK_URL")
@@ -32,10 +34,18 @@ class Settings(BaseSettings):
             raise ValueError("DATABASE_URL must be a PostgreSQL URL (postgresql+psycopg://...)")
         return value
 
-    @field_validator("shared_api_token", "minecraft_server_address", "pause_menu_link_url", "pause_menu_link_label")
+    @field_validator("shared_api_token", "pause_menu_link_url", "pause_menu_link_label")
     @classmethod
     def _strip(cls, value: str) -> str:
         return value.strip()
+
+    @field_validator("minecraft_server_address")
+    @classmethod
+    def _validate_server_address(cls, value: str) -> str:
+        value = value.strip()
+        if value:
+            normalize_server_address(value)
+        return value
 
     @field_validator("pause_menu_link_url")
     @classmethod

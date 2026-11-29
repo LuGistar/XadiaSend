@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import de.luluksa.xadiasend.config.ServerAddress;
 import de.luluksa.xadiasend.kill.KillEvent;
 import de.luluksa.xadiasend.net.ApiPayloads;
 import de.luluksa.xadiasend.net.BackendTransport;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 class QueueAndSessionTest {
 	private static final UUID PLAYER = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
 	private static final Instant T0 = Instant.parse("2026-11-25T17:00:00Z");
+	private static final ServerAddress SERVER = new ServerAddress("play.example.com", 25565);
 
 	private static QueueItem item(QueueItem.Kind kind, String player) {
 		return new QueueItem(UUID.randomUUID().toString(), kind, "/api/v1/test", player, T0.toString(), "{}");
@@ -317,7 +319,7 @@ class QueueAndSessionTest {
 		SessionManager sessions = new SessionManager(outbox, Duration.ofSeconds(15), Duration.ofSeconds(60));
 		assertFalse(sessions.tick(T0).requestStatistics(), "idle: nothing to do");
 
-		SessionManager.ActiveSession s = sessions.start(PLAYER, "LuLuksa", T0);
+		SessionManager.ActiveSession s = sessions.start(PLAYER, "LuLuksa", T0, SERVER);
 		assertEquals(QueueItem.Kind.SESSION_START, outbox.items.getFirst().kind());
 		JsonObject start = JsonParser.parseString(outbox.items.getFirst().body()).getAsJsonObject();
 		assertEquals(s.sessionId().toString(), start.get("session_id").getAsString());
@@ -341,6 +343,12 @@ class QueueAndSessionTest {
 				QueueItem.Kind.SESSION_END), kinds);
 		assertEquals(1, outbox.cleared);
 		assertFalse(sessions.isActive());
+		for (QueueItem item : outbox.items) {
+			assertEquals(SERVER.toString(),
+					JsonParser.parseString(item.body()).getAsJsonObject().get("server_address").getAsString());
+		}
+		assertEquals(SERVER.toString(), JsonParser.parseString(outbox.heartbeats.getFirst())
+				.getAsJsonObject().get("server_address").getAsString());
 
 		// After the session: no heartbeats, no data accepted for the old session.
 		int heartbeats = outbox.heartbeats.size();
@@ -354,13 +362,21 @@ class QueueAndSessionTest {
 	void reconnectCreatesNewSessionAndEndsPreviousOne() {
 		RecordingOutbox outbox = new RecordingOutbox();
 		SessionManager sessions = new SessionManager(outbox, Duration.ofSeconds(15), Duration.ofSeconds(60));
-		SessionManager.ActiveSession first = sessions.start(PLAYER, "LuLuksa", T0);
-		SessionManager.ActiveSession second = sessions.start(PLAYER, "LuLuksa", T0.plusSeconds(5));
+		ServerAddress nextServer = new ServerAddress("other.example.com", 25566);
+		SessionManager.ActiveSession first = sessions.start(PLAYER, "LuLuksa", T0, SERVER);
+		SessionManager.ActiveSession second = sessions.start(PLAYER, "LuLuksa", T0.plusSeconds(5), nextServer);
 		assertFalse(first.sessionId().equals(second.sessionId()));
 		List<QueueItem.Kind> kinds = outbox.items.stream().map(QueueItem::kind).toList();
 		assertEquals(List.of(QueueItem.Kind.SESSION_START, QueueItem.Kind.SESSION_END, QueueItem.Kind.SESSION_START),
 				kinds);
 		JsonObject end = JsonParser.parseString(outbox.items.get(1).body()).getAsJsonObject();
 		assertEquals(first.sessionId().toString(), end.get("session_id").getAsString());
+		assertEquals(SERVER.toString(), end.get("server_address").getAsString());
+		JsonObject start = JsonParser.parseString(outbox.items.get(2).body()).getAsJsonObject();
+		assertEquals(nextServer.toString(), start.get("server_address").getAsString());
+		assertTrue(sessions.submitKill(new KillEvent(UUID.randomUUID(), second.sessionId(), UUID.randomUUID(), "P",
+				T0.plusSeconds(6), "death.attack.player")));
+		JsonObject kill = JsonParser.parseString(outbox.items.getLast().body()).getAsJsonObject();
+		assertEquals(nextServer.toString(), kill.get("server_address").getAsString());
 	}
 }
